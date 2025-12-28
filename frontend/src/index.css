@@ -1,68 +1,47 @@
+@import "tailwindcss";
+
+/* Custom theme colors for Subterra */
 :root {
-  font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
-
-  color-scheme: light dark;
-  color: rgba(255, 255, 255, 0.87);
-  background-color: #242424;
-
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  /* Primary - Ocean Blue (water theme) */
+  --color-primary: #0077B6;
+  --color-primary-light: #00B4D8;
+  --color-primary-dark: #023E8A;
+  
+  /* Secondary - Earth Green (sustainability) */
+  --color-secondary: #2D6A4F;
+  --color-secondary-light: #40916C;
+  
+  /* Status colors */
+  --color-critical: #E63946;
+  --color-warning: #F4A261;
+  --color-safe: #52B788;
+  --color-good: #2D6A4F;
+  
+  /* Neutrals */
+  --color-background: #F8F9FA;
+  --color-surface: #FFFFFF;
+  --color-surface-variant: #E9ECEF;
+  --color-text: #212529;
+  --color-text-secondary: #6C757D;
 }
 
-a {
-  font-weight: 500;
-  color: #646cff;
-  text-decoration: inherit;
-}
-a:hover {
-  color: #535bf2;
+/* Dark theme */
+.dark {
+  --color-background: #121212;
+  --color-surface: #1E1E1E;
+  --color-surface-variant: #2D2D2D;
+  --color-text: #FFFFFF;
+  --color-text-secondary: #ADB5BD;
 }
 
 body {
+  font-family: 'Outfit', 'Inter', system-ui, sans-serif;
+  background-color: var(--color-background);
+  color: var(--color-text);
   margin: 0;
-  display: flex;
-  place-items: center;
-  min-width: 320px;
   min-height: 100vh;
 }
 
-h1 {
-  font-size: 3.2em;
-  line-height: 1.1;
-}
-
-button {
-  border-radius: 8px;
-  border: 1px solid transparent;
-  padding: 0.6em 1.2em;
-  font-size: 1em;
-  font-weight: 500;
-  font-family: inherit;
-  background-color: #1a1a1a;
-  cursor: pointer;
-  transition: border-color 0.25s;
-}
-button:hover {
-  border-color: #646cff;
-}
-button:focus,
-button:focus-visible {
-  outline: 4px auto -webkit-focus-ring-color;
-}
-
-@media (prefers-color-scheme: light) {
-  :root {
-    color: #213547;
-    background-color: #ffffff;
-  }
-  a:hover {
-    color: #747bff;
-  }
-  button {
-    background-color: #f9f9f9;
-  }
+#root {
+  min-height: 100vh;
 }
