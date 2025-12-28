@@ -81,10 +81,9 @@ export class CronManager {
             try {
                 logger.info(`📥 Syncing: ${location.state} - ${location.district}`);
 
-                const result = await wrisService.fetchAndStore(
+                const result = await wrisService.syncToFirestore(
                     location.state,
-                    location.district,
-                    7 // Last 7 days
+                    location.district
                 );
 
                 results.success++;
