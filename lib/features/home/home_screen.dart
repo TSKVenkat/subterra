@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../../core/theme/app_themes.dart';
 import '../../core/constants/app_constants.dart';
+import '../../data/providers/water_providers.dart';
+import '../../data/models/water_models.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -12,11 +14,11 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
-  String selectedState = 'PUNJAB';
-  
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final selectedState = ref.watch(selectedStateProvider);
+    final stationsAsync = ref.watch(stationsProvider(StationsQuery(state: selectedState.isEmpty ? null : selectedState)));
     
     return Scaffold(
       appBar: AppBar(
@@ -25,14 +27,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: () {
-              // TODO: Refresh data
+              ref.invalidate(stationsProvider(StationsQuery(state: selectedState.isEmpty ? null : selectedState)));
             },
           ),
         ],
       ),
       body: RefreshIndicator(
         onRefresh: () async {
-          // TODO: Implement refresh
+          ref.invalidate(stationsProvider(StationsQuery(state: selectedState.isEmpty ? null : selectedState)));
         },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -45,8 +47,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               
               const SizedBox(height: 20),
               
-              // Quick stats cards
-              _buildQuickStats(theme),
+              // Quick stats cards - from real API
+              stationsAsync.when(
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (error, stack) => Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        const Icon(Icons.error_outline, color: AppColors.critical),
+                        const SizedBox(height: 8),
+                        Text('Failed to load data', style: theme.textTheme.bodyMedium),
+                        const SizedBox(height: 8),
+                        ElevatedButton(
+                          onPressed: () => ref.invalidate(stationsProvider(StationsQuery(state: selectedState.isEmpty ? null : selectedState))),
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                data: (stations) => _buildQuickStats(theme, stations),
+              ),
               
               const SizedBox(height: 24),
               
@@ -55,8 +77,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               
               const SizedBox(height: 24),
               
-              // Recent alerts
-              _buildRecentAlerts(theme),
+              // Station list summary
+              stationsAsync.when(
+                loading: () => const SizedBox.shrink(),
+                error: (_, __) => const SizedBox.shrink(),
+                data: (stations) => _buildStationSummary(theme, stations),
+              ),
               
               const SizedBox(height: 24),
               
@@ -70,18 +96,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Widget _buildStateSelector(ThemeData theme) {
+    final selectedState = ref.watch(selectedStateProvider);
+    
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceVariant,
+        color: theme.colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(12),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
-          value: selectedState,
+          value: selectedState.isEmpty ? 'ALL' : selectedState,
           isExpanded: true,
           icon: const Icon(Icons.keyboard_arrow_down),
           items: const [
+            DropdownMenuItem(value: 'ALL', child: Text('All States')),
+            DropdownMenuItem(value: 'Nagaland', child: Text('Nagaland')),
             DropdownMenuItem(value: 'PUNJAB', child: Text('Punjab')),
             DropdownMenuItem(value: 'HARYANA', child: Text('Haryana')),
             DropdownMenuItem(value: 'RAJASTHAN', child: Text('Rajasthan')),
@@ -93,9 +123,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ],
           onChanged: (value) {
             if (value != null) {
-              setState(() {
-                selectedState = value;
-              });
+              ref.read(selectedStateProvider.notifier).state = value == 'ALL' ? '' : value;
             }
           },
         ),
@@ -103,13 +131,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  Widget _buildQuickStats(ThemeData theme) {
+  Widget _buildQuickStats(ThemeData theme, List<Station> stations) {
+    // Calculate real stats from stations
+    final totalStations = stations.length;
+    final criticalStations = stations.where((s) => 
+      s.currentLevel != null && s.currentLevel! < AppConstants.criticalLevel
+    ).length;
+    
+    final levelsWithData = stations.where((s) => s.currentLevel != null).toList();
+    final avgLevel = levelsWithData.isEmpty 
+        ? 0.0 
+        : levelsWithData.map((s) => s.currentLevel!).reduce((a, b) => a + b) / levelsWithData.length;
+    
     return Row(
       children: [
         Expanded(
           child: _StatCard(
             title: 'Stations',
-            value: '127',
+            value: '$totalStations',
             icon: Icons.sensors,
             color: AppColors.primary,
           ),
@@ -118,18 +157,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         Expanded(
           child: _StatCard(
             title: 'Critical',
-            value: '23',
+            value: '$criticalStations',
             icon: Icons.warning_amber,
-            color: AppColors.critical,
+            color: criticalStations > 0 ? AppColors.critical : AppColors.safe,
           ),
         ),
         const SizedBox(width: 12),
         Expanded(
           child: _StatCard(
-            title: 'Avg Level',
-            value: '-8.5m',
+            title: 'Avg Depth',
+            value: levelsWithData.isEmpty ? 'N/A' : '${avgLevel.toStringAsFixed(1)}m',
             icon: Icons.water_drop,
-            color: AppColors.warning,
+            color: AppColors.primary,
           ),
         ),
       ],
@@ -151,37 +190,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Last 30 days',
+              'Historical data - coming soon',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: AppColors.textSecondary,
               ),
             ),
             const SizedBox(height: 16),
             SizedBox(
-              height: 200,
-              child: LineChart(
-                LineChartData(
-                  gridData: FlGridData(show: false),
-                  titlesData: FlTitlesData(show: false),
-                  borderData: FlBorderData(show: false),
-                  lineBarsData: [
-                    LineChartBarData(
-                      spots: [
-                        const FlSpot(0, -7),
-                        const FlSpot(1, -7.5),
-                        const FlSpot(2, -8),
-                        const FlSpot(3, -8.2),
-                        const FlSpot(4, -8.5),
-                        const FlSpot(5, -8.3),
-                        const FlSpot(6, -8.7),
-                      ],
-                      isCurved: true,
-                      color: AppColors.primary,
-                      barWidth: 3,
-                      dotData: FlDotData(show: false),
-                      belowBarData: BarAreaData(
-                        show: true,
-                        color: AppColors.primary.withOpacity(0.1),
+              height: 150,
+              child: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.show_chart, size: 48, color: AppColors.textSecondary.withOpacity(0.5)),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Real-time level data requires sensor API',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: AppColors.textSecondary,
                       ),
                     ),
                   ],
@@ -194,40 +220,63 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  Widget _buildRecentAlerts(ThemeData theme) {
+  Widget _buildStationSummary(ThemeData theme, List<Station> stations) {
+    if (stations.isEmpty) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Center(
+            child: Column(
+              children: [
+                Icon(Icons.info_outline, size: 48, color: AppColors.textSecondary),
+                const SizedBox(height: 12),
+                Text(
+                  'No stations found for selected state',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'Recent Alerts',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            TextButton(
-              onPressed: () {
-                // Navigate to alerts
-              },
-              child: const Text('View All'),
-            ),
-          ],
+        Text(
+          'Stations (${stations.length})',
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
         ),
         const SizedBox(height: 8),
-        _AlertTile(
-          title: 'Critical level in Ludhiana',
-          subtitle: 'Water level dropped below -15m',
-          time: '2 hours ago',
-          severity: 'critical',
-        ),
-        _AlertTile(
-          title: 'Low level warning in Amritsar',
-          subtitle: 'Approaching critical threshold',
-          time: '5 hours ago',
-          severity: 'warning',
-        ),
+        ...stations.take(5).map((station) => Card(
+          margin: const EdgeInsets.only(bottom: 8),
+          child: ListTile(
+            leading: CircleAvatar(
+              backgroundColor: AppColors.primary.withOpacity(0.1),
+              child: const Icon(Icons.water_drop, color: AppColors.primary),
+            ),
+            title: Text(station.name),
+            subtitle: Text('${station.state} • ${station.district}'),
+            trailing: Text(
+              station.wellType ?? 'N/A',
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+        )),
+        if (stations.length > 5)
+          Center(
+            child: TextButton(
+              onPressed: () {
+                // Navigate to map to see all stations
+              },
+              child: Text('View all ${stations.length} stations'),
+            ),
+          ),
       ],
     );
   }
@@ -318,46 +367,6 @@ class _StatCard extends StatelessWidget {
   }
 }
 
-class _AlertTile extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final String time;
-  final String severity;
-
-  const _AlertTile({
-    required this.title,
-    required this.subtitle,
-    required this.time,
-    required this.severity,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final color = severity == 'critical' ? AppColors.critical : AppColors.warning;
-    
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: color.withOpacity(0.1),
-          child: Icon(
-            severity == 'critical' ? Icons.error : Icons.warning,
-            color: color,
-          ),
-        ),
-        title: Text(title),
-        subtitle: Text(subtitle),
-        trailing: Text(
-          time,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: AppColors.textSecondary,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _ActionButton extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -377,7 +386,7 @@ class _ActionButton extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 16),
         decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surfaceVariant,
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Column(

@@ -8,18 +8,10 @@ const wrisService = new WRISService();
 const nasaService = new NASAService();
 const alertController = new AlertController();
 
-// State-District pairs for data sync
+// Fetch all stations without filtering - NWIC data is limited
+// We'll fetch all and let the client filter
 const SYNC_LOCATIONS = [
-    { state: 'PUNJAB', district: 'LUDHIANA' },
-    { state: 'PUNJAB', district: 'AMRITSAR' },
-    { state: 'HARYANA', district: 'KARNAL' },
-    { state: 'RAJASTHAN', district: 'JAIPUR' },
-    { state: 'RAJASTHAN', district: 'JODHPUR' },
-    { state: 'UTTAR PRADESH', district: 'LUCKNOW' },
-    { state: 'MAHARASHTRA', district: 'PUNE' },
-    { state: 'GUJARAT', district: 'AHMEDABAD' },
-    { state: 'KARNATAKA', district: 'BENGALURU URBAN' },
-    { state: 'TAMIL NADU', district: 'CHENNAI' }
+    { state: '', district: '' }  // Fetch ALL stations
 ];
 
 /**

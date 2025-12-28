@@ -3,8 +3,8 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import '../models/water_models.dart';
 import '../repositories/water_repository.dart';
 
-/// Selected state provider
-final selectedStateProvider = StateProvider<String>((ref) => 'PUNJAB');
+/// Selected state provider - empty means all states
+final selectedStateProvider = StateProvider<String>((ref) => '');
 
 /// Selected language provider
 final selectedLanguageProvider = StateProvider<String>((ref) => 'en');

@@ -4,31 +4,22 @@ import { cacheGet, cacheSet } from '../config/redis.js';
 import { getFirestore } from '../config/firebase.js';
 
 /**
- * India-WRIS (Water Resources Information System) Service
+ * NWIC DWLR Service
  * 
- * Uses data.gov.in Open Government Data API for groundwater level data
- * API Documentation: https://data.gov.in/ogpl_apis
+ * Uses NWIC (National Water Informatics Centre) ArcGIS MapServer
+ * Public API - No authentication required
+ * Endpoint: https://gis.nwic.in/server/rest/services/SWIC/DWLR/MapServer
  */
 
-// data.gov.in OGD Platform API
-const OGD_BASE_URL = 'https://api.data.gov.in/resource';
+const NWIC_BASE_URL = 'https://gis.nwic.in/server/rest/services/SWIC/DWLR/MapServer';
 
-// Resource IDs for different datasets on data.gov.in
-const RESOURCE_IDS = {
-    // Ground Water Level data resource
-    groundwater: process.env.OGD_GROUNDWATER_RESOURCE_ID || 'aeb9da9f-f5d1-4948-b3ad-88d2edc8caca',
-};
+// Layer 0 contains DWLR station data
+const STATIONS_LAYER = 0;
 
 export class WRISService {
     constructor() {
-        this.apiKey = process.env.DATA_GOV_API_KEY;
-
-        if (!this.apiKey) {
-            logger.warn('DATA_GOV_API_KEY not set - API calls may be rate limited');
-        }
-
         this.axiosInstance = axios.create({
-            timeout: 30000,
+            timeout: 60000,
             headers: {
                 'Accept': 'application/json'
             }
@@ -36,14 +27,13 @@ export class WRISService {
     }
 
     /**
-     * Fetch DWLR data from data.gov.in API
-     * @param {string} source - groundwater, river, or reservoir
-     * @param {string} state - State name (e.g., 'PUNJAB')
-     * @param {string} district - District name or 'ALL'
-     * @param {number} days - Number of days to fetch
+     * Fetch all DWLR stations from NWIC MapServer
+     * @param {string} state - Optional state filter
+     * @param {string} district - Optional district filter
+     * @param {number} limit - Max records to fetch (default 2000)
      */
     async fetchData(source = 'groundwater', state = '', district = '', days = 30) {
-        const cacheKey = `wris:${source}:${state}:${district}:${days}`;
+        const cacheKey = `nwic:stations:${state}:${district}`;
 
         // Check cache first
         const cached = await cacheGet(cacheKey);
@@ -53,82 +43,77 @@ export class WRISService {
         }
 
         try {
-            const resourceId = RESOURCE_IDS[source] || RESOURCE_IDS.groundwater;
-
-            // Build query parameters
-            const params = {
-                'api-key': this.apiKey || 'demo', // Use demo key if not provided
-                format: 'json',
-                limit: 500,
-                offset: 0,
-            };
-
-            // Add state filter if provided
+            // Build where clause - use UPPER() for case-insensitive matching
+            let whereClause = '1=1';
             if (state && state !== 'ALL') {
-                params['filters[state_name]'] = state;
+                // Case-insensitive state matching
+                whereClause = `UPPER(state) LIKE '%${state.toUpperCase()}%'`;
+                if (district && district !== 'ALL') {
+                    // District names may have extra spaces, use LIKE for matching
+                    whereClause += ` AND UPPER(district) LIKE '%${district.toUpperCase()}%'`;
+                }
             }
 
-            // Add district filter if provided
-            if (district && district !== 'ALL') {
-                params['filters[district_name]'] = district;
-            }
+            const url = `${NWIC_BASE_URL}/${STATIONS_LAYER}/query`;
 
-            const url = `${OGD_BASE_URL}/${resourceId}`;
-            logger.info(`Fetching ${source} data from data.gov.in for ${state || 'All States'}, ${district || 'All Districts'}`);
+            logger.info(`Fetching DWLR stations from NWIC: ${whereClause}`);
 
             let allData = [];
-            let hasMore = true;
             let offset = 0;
-            const limit = 500;
+            const batchSize = 1000;
+            let hasMore = true;
 
             while (hasMore) {
-                params.offset = offset;
-                params.limit = limit;
+                const params = {
+                    where: whereClause,
+                    outFields: '*',
+                    f: 'json',
+                    returnGeometry: true,
+                    resultOffset: offset,
+                    resultRecordCount: batchSize
+                };
 
                 const response = await this.axiosInstance.get(url, { params });
 
-                if (response.data?.status !== 'ok') {
-                    logger.error('API returned error:', response.data?.message);
-                    throw new Error(response.data?.message || 'API request failed');
+                if (response.data.error) {
+                    logger.error('NWIC API error:', response.data.error);
+                    throw new Error(response.data.error.message || 'NWIC API request failed');
                 }
 
-                const records = response.data?.records || [];
+                const features = response.data.features || [];
 
-                if (!Array.isArray(records) || records.length === 0) {
+                if (features.length === 0) {
                     hasMore = false;
                     break;
                 }
 
-                const normalizedData = records.map(item => this.normalizeRecord(item, source));
+                const normalizedData = features.map(f => this.normalizeRecord(f));
                 allData = allData.concat(normalizedData);
 
-                logger.debug(`Fetched ${records.length} records (offset: ${offset})`);
+                logger.debug(`Fetched ${features.length} stations (offset: ${offset})`);
 
-                if (records.length < limit) {
+                if (features.length < batchSize) {
                     hasMore = false;
                 } else {
-                    offset += limit;
+                    offset += batchSize;
                 }
 
-                // Limit total records to avoid overwhelming memory
-                if (allData.length >= 2000) {
+                // Safety limit
+                if (allData.length >= 10000) {
                     hasMore = false;
                 }
             }
 
-            // Cache for 1 hour
+            // Cache for 6 hours
             if (allData.length > 0) {
-                await cacheSet(cacheKey, allData, 3600);
+                await cacheSet(cacheKey, allData, 21600);
             }
 
-            logger.info(`Fetched ${allData.length} records for ${source} - ${state || 'All'}, ${district || 'All'}`);
+            logger.info(`Fetched ${allData.length} DWLR stations from NWIC`);
             return allData;
 
         } catch (error) {
-            if (error.response?.status === 403) {
-                logger.error('API Key invalid or missing. Get one from data.gov.in');
-            }
-            logger.error(`data.gov.in API error for ${source}:`, error.message);
+            logger.error('NWIC API error:', error.message);
             throw error;
         }
     }
@@ -138,7 +123,7 @@ export class WRISService {
      */
     async fetchAndStore(state, district, days = 30) {
         const results = {
-            source: 'data.gov.in',
+            source: 'NWIC',
             inserted: 0,
             updated: 0,
             errors: 0,
@@ -147,21 +132,21 @@ export class WRISService {
 
         try {
             const data = await this.fetchData('groundwater', state, district, days);
-            const stored = await this.storeData('groundwater', data);
+            const stored = await this.storeStations(data);
             results.inserted = stored.inserted;
             results.updated = stored.updated;
         } catch (error) {
             results.errors++;
-            logger.error(`Error fetching groundwater:`, error.message);
+            logger.error(`Error fetching DWLR data:`, error.message);
         }
 
         return results;
     }
 
     /**
-     * Store data in Firestore
+     * Store stations in Firestore
      */
-    async storeData(source, data) {
+    async storeStations(data) {
         const db = getFirestore();
         if (!db) {
             logger.warn('Firestore not available - skipping store');
@@ -178,54 +163,72 @@ export class WRISService {
             const chunk = data.slice(i, i + batchSize);
 
             for (const record of chunk) {
-                const docId = this.createUniqueKey(record);
-                const docRef = db.collection('waterReadings').doc(docId);
+                const docId = record.stationCode.replace(/[\/\s:]/g, '_');
+                const docRef = db.collection('stations').doc(docId);
 
-                batch.set(docRef, { ...record, updatedAt: new Date() }, { merge: true });
+                batch.set(docRef, {
+                    ...record,
+                    updatedAt: new Date()
+                }, { merge: true });
                 inserted++;
             }
 
             await batch.commit();
         }
 
+        logger.info(`Stored ${inserted} stations in Firestore`);
         return { inserted, updated };
     }
 
     /**
-     * Normalize API response to our schema
+     * Normalize NWIC ArcGIS feature to our schema
      */
-    normalizeRecord(item, source) {
-        // Handle different field name formats from data.gov.in
+    normalizeRecord(feature) {
+        const attrs = feature.attributes || {};
+        const geometry = feature.geometry || {};
+
         return {
-            stationCode: item.station_code || item['Station Code'] || item.site_id || `ST-${Date.now()}`,
-            stationName: item.station_name || item['Station Name'] || item.site_name || 'Unknown Station',
-            latitude: parseFloat(item.latitude || item.Latitude || 0),
-            longitude: parseFloat(item.longitude || item.Longitude || 0),
-            state: (item.state_name || item['State Name'] || item.state || '').toUpperCase(),
-            district: item.district_name || item['District Name'] || item.district || '',
-            tehsil: item.tehsil_name || item['Tehsil Name'] || '',
-            block: item.block_name || item['Block Name'] || '',
-            village: item.village_name || item['Village Name'] || '',
-            wellType: item.well_type || item['Well Type'] || 'Observation Well',
-            wellDepth: parseFloat(item.well_depth || item['Well Depth']) || null,
-            aquiferType: item.aquifer_type || item['Aquifer Type'] || '',
-            agencyName: item.agency_name || item['Agency Name'] || 'CGWB',
-            level: parseFloat(item.water_level || item['Data Value'] || item.value || 0),
-            unit: item.unit || 'm',
-            dataTime: item.date || item['Data Time'] || item.observation_date || new Date().toISOString(),
+            stationCode: attrs.code || `DWLR-${attrs.objectid}`,
+            stationName: attrs.station_na || attrs.code || 'Unknown Station',
+            latitude: geometry.y || attrs.latitude || 0,
+            longitude: geometry.x || attrs.longitude || 0,
+            state: (attrs.state || '').trim().toUpperCase(),
+            district: (attrs.district || '').trim(),
+            block: (attrs.block1 || '').trim(),
+            wellType: attrs.well_type || 'Observation Well',
+            wellDepth: parseFloat(attrs.depth_of_w) || null,
+            sensorHeight: parseFloat(attrs.height_of) || null,
+            aquiferType: attrs.aquifer || '',
+            agencyName: attrs.agency || 'NWIC',
+            funding: attrs.funding || '',
+            // Default level - real-time data requires separate fetch
+            level: null,
+            unit: 'm',
+            dataTime: new Date().toISOString(),
             source: 'DWLR'
         };
     }
 
-    createUniqueKey(record) {
-        const date = record.dataTime?.split('T')[0] || new Date().toISOString().split('T')[0];
-        return `${record.stationCode}_${date}`.replace(/[\/\s:]/g, '_');
+    /**
+     * Get list of unique states from data
+     */
+    async getStates() {
+        const data = await this.fetchData();
+        const states = [...new Set(data.map(d => d.state).filter(Boolean))];
+        return states.sort();
     }
 
-    calculateStartDate(days) {
-        const date = new Date();
-        date.setDate(date.getDate() - Math.min(days, 365));
-        return this.formatDate(date);
+    /**
+     * Get list of districts for a state
+     */
+    async getDistricts(state) {
+        const data = await this.fetchData('groundwater', state);
+        const districts = [...new Set(data.map(d => d.district).filter(Boolean))];
+        return districts.sort();
+    }
+
+    createUniqueKey(record) {
+        return `${record.stationCode}`.replace(/[\/\s:]/g, '_');
     }
 
     formatDate(date) {
