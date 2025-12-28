@@ -42,21 +42,13 @@ subterra/
 
 ## Getting Started
 
-### Backend
+For detailed setup instructions, please refer to [SETUP.md](SETUP.md).
+
+### Quick Start (Docker)
 
 ```bash
 cd backend
-cp .env.example .env
-# Edit .env with your API keys
-npm install
-npm run dev
-```
-
-### Flutter App
-
-```bash
-flutter pub get
-flutter run
+docker-compose up --build
 ```
 
 ## APIs Used
@@ -65,7 +57,3 @@ flutter run
 - **NASA POWER**: Rainfall and weather data
 - **Gemini**: AI insights generation
 - **MSG91**: SMS alerts
-
-## License
-
-MIT

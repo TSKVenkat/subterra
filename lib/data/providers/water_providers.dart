@@ -1,0 +1,186 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
+import '../models/water_models.dart';
+import '../repositories/water_repository.dart';
+
+/// Selected state provider
+final selectedStateProvider = StateProvider<String>((ref) => 'PUNJAB');
+
+/// Selected language provider
+final selectedLanguageProvider = StateProvider<String>((ref) => 'en');
+
+/// Connectivity provider
+final connectivityProvider = StreamProvider<ConnectivityResult>((ref) {
+  return Connectivity().onConnectivityChanged.map((list) => 
+    list.isNotEmpty ? list.first : ConnectivityResult.none
+  );
+});
+
+/// Is online provider
+final isOnlineProvider = Provider<bool>((ref) {
+  final connectivity = ref.watch(connectivityProvider);
+  return connectivity.when(
+    data: (result) => result != ConnectivityResult.none,
+    loading: () => true,
+    error: (_, __) => false,
+  );
+});
+
+/// Stations provider
+final stationsProvider = FutureProvider.family<List<Station>, StationsQuery>((ref, query) async {
+  final repository = ref.watch(waterRepositoryProvider);
+  return repository.getStations(
+    state: query.state,
+    district: query.district,
+    limit: query.limit,
+  );
+});
+
+class StationsQuery {
+  final String? state;
+  final String? district;
+  final int limit;
+
+  StationsQuery({this.state, this.district, this.limit = 100});
+
+  @override
+  bool operator ==(Object other) =>
+      other is StationsQuery &&
+      other.state == state &&
+      other.district == district &&
+      other.limit == limit;
+
+  @override
+  int get hashCode => Object.hash(state, district, limit);
+}
+
+/// Stations for selected state
+final selectedStateStationsProvider = FutureProvider<List<Station>>((ref) async {
+  final state = ref.watch(selectedStateProvider);
+  final repository = ref.watch(waterRepositoryProvider);
+  return repository.getStations(state: state);
+});
+
+/// State statistics provider
+final stateStatsProvider = FutureProvider.family<StateStats, String>((ref, stateCode) async {
+  final repository = ref.watch(waterRepositoryProvider);
+  return repository.getStateStats(stateCode);
+});
+
+/// Selected state stats
+final selectedStateStatsProvider = FutureProvider<StateStats>((ref) async {
+  final state = ref.watch(selectedStateProvider);
+  final repository = ref.watch(waterRepositoryProvider);
+  return repository.getStateStats(state);
+});
+
+/// Water readings provider
+final readingsProvider = FutureProvider.family<List<WaterReading>, ReadingsQuery>((ref, query) async {
+  final repository = ref.watch(waterRepositoryProvider);
+  return repository.getReadings(query.stationCode, days: query.days);
+});
+
+class ReadingsQuery {
+  final String stationCode;
+  final int days;
+
+  ReadingsQuery(this.stationCode, {this.days = 30});
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReadingsQuery &&
+      other.stationCode == stationCode &&
+      other.days == days;
+
+  @override
+  int get hashCode => Object.hash(stationCode, days);
+}
+
+/// Predictions provider
+final predictionsProvider = FutureProvider.family<List<Prediction>, PredictionsQuery>((ref, query) async {
+  final repository = ref.watch(waterRepositoryProvider);
+  return repository.getPredictions(query.stationCode, horizon: query.horizon);
+});
+
+class PredictionsQuery {
+  final String stationCode;
+  final int horizon;
+
+  PredictionsQuery(this.stationCode, {this.horizon = 7});
+
+  @override
+  bool operator ==(Object other) =>
+      other is PredictionsQuery &&
+      other.stationCode == stationCode &&
+      other.horizon == horizon;
+
+  @override
+  int get hashCode => Object.hash(stationCode, horizon);
+}
+
+/// AI Insight provider
+final insightProvider = FutureProvider.family<AIInsight, InsightQuery>((ref, query) async {
+  final repository = ref.watch(waterRepositoryProvider);
+  return repository.getInsight(query.stateCode, language: query.language);
+});
+
+class InsightQuery {
+  final String stateCode;
+  final String language;
+
+  InsightQuery(this.stateCode, {this.language = 'en'});
+
+  @override
+  bool operator ==(Object other) =>
+      other is InsightQuery &&
+      other.stateCode == stateCode &&
+      other.language == language;
+
+  @override
+  int get hashCode => Object.hash(stateCode, language);
+}
+
+/// Selected state insight
+final selectedStateInsightProvider = FutureProvider<AIInsight>((ref) async {
+  final state = ref.watch(selectedStateProvider);
+  final language = ref.watch(selectedLanguageProvider);
+  final repository = ref.watch(waterRepositoryProvider);
+  return repository.getInsight(state, language: language);
+});
+
+/// Alerts provider
+final alertsProvider = FutureProvider.family<List<Alert>, String>((ref, userId) async {
+  final repository = ref.watch(alertRepositoryProvider);
+  return repository.getAlerts(userId);
+});
+
+/// User ID provider (will be set after authentication)
+final userIdProvider = StateProvider<String?>((ref) => null);
+
+/// Current user alerts
+final currentUserAlertsProvider = FutureProvider<List<Alert>>((ref) async {
+  final userId = ref.watch(userIdProvider);
+  if (userId == null) return [];
+  
+  final repository = ref.watch(alertRepositoryProvider);
+  return repository.getAlerts(userId);
+});
+
+/// Offline mode provider
+final offlineModeProvider = StateProvider<bool>((ref) => true);
+
+/// Cache stats provider
+final cacheStatsProvider = Provider<CacheStats>((ref) {
+  final repository = ref.watch(waterRepositoryProvider);
+  return CacheStats(
+    itemCount: repository.getCacheSize(),
+    estimatedSize: repository.getCacheSize() * 50, // Rough estimate in KB
+  );
+});
+
+class CacheStats {
+  final int itemCount;
+  final int estimatedSize;
+
+  CacheStats({required this.itemCount, required this.estimatedSize});
+}

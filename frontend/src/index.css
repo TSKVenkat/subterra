@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+/* Custom theme colors for Subterra */
+:root {
+  /* Primary - Ocean Blue (water theme) */
+  --color-primary: #0077B6;
+  --color-primary-light: #00B4D8;
+  --color-primary-dark: #023E8A;
+  
+  /* Secondary - Earth Green (sustainability) */
+  --color-secondary: #2D6A4F;
+  --color-secondary-light: #40916C;
+  
+  /* Status colors */
+  --color-critical: #E63946;
+  --color-warning: #F4A261;
+  --color-safe: #52B788;
+  --color-good: #2D6A4F;
+  
+  /* Neutrals */
+  --color-background: #F8F9FA;
+  --color-surface: #FFFFFF;
+  --color-surface-variant: #E9ECEF;
+  --color-text: #212529;
+  --color-text-secondary: #6C757D;
+}
+
+/* Dark theme */
+.dark {
+  --color-background: #121212;
+  --color-surface: #1E1E1E;
+  --color-surface-variant: #2D2D2D;
+  --color-text: #FFFFFF;
+  --color-text-secondary: #ADB5BD;
+}
+
+body {
+  font-family: 'Outfit', 'Inter', system-ui, sans-serif;
+  background-color: var(--color-background);
+  color: var(--color-text);
+  margin: 0;
+  min-height: 100vh;
+}
+
+#root {
+  min-height: 100vh;
+}
