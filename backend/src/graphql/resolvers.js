@@ -19,10 +19,13 @@ export const resolvers = {
     // Stations
     stations: async ({ state, district, limit }) => {
         try {
-            return await waterController.getStations({ state, district, limit });
+            const result = await waterController.getStations({ state, district, limit });
+            // Always return an array, never null
+            return result || [];
         } catch (error) {
             logger.error('Error fetching stations:', error);
-            throw error;
+            // Return empty array on error rather than throwing for better UX
+            return [];
         }
     },
 

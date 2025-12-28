@@ -3,6 +3,7 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import { createHandler } from 'graphql-http/lib/use/express';
 import { schema } from './graphql/schema.js';
+import { resolvers } from './graphql/resolvers.js';
 import { initializeFirebase } from './config/firebase.js';
 import { initializeRedis } from './config/redis.js';
 import { CronManager } from './services/cronManager.js';
@@ -40,8 +41,8 @@ app.get('/health', (req, res) => {
   res.json({ status: 'healthy', timestamp: new Date().toISOString() });
 });
 
-// GraphQL endpoint using graphql-http
-app.all('/graphql', createHandler({ schema }));
+// GraphQL endpoint using graphql-http - pass resolvers as rootValue
+app.all('/graphql', createHandler({ schema, rootValue: resolvers }));
 
 // Simple GraphiQL interface (for development)
 if (process.env.NODE_ENV !== 'production') {

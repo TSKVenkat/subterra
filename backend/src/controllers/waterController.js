@@ -15,15 +15,23 @@ export class WaterController {
      */
     async getStations({ state, district, limit = 100 }) {
         const cacheKey = `stations:${state || 'all'}:${district || 'all'}:${limit}`;
+        logger.debug(`getStations called: state=${state}, district=${district}, limit=${limit}`);
 
         const cached = await cacheGet(cacheKey);
-        if (cached) return cached;
+        if (cached) {
+            logger.debug(`Cache hit for ${cacheKey}: ${cached.length} stations`);
+            return cached;
+        }
 
         const db = getFirestore();
+        logger.debug(`Firestore available: ${!!db}`);
+
         if (!db) {
             // Fallback: fetch directly from NWIC API (all stations)
+            logger.info('Fetching from NWIC API directly (no Firestore)');
             const data = await wrisService.fetchData('groundwater', state || '', district || '', 7);
             const stations = this.extractUniqueStations(data);
+            logger.info(`Extracted ${stations.length} unique stations from NWIC`);
             // Cache the result
             if (stations.length > 0) {
                 await cacheSet(cacheKey, stations, 3600);
@@ -36,10 +44,36 @@ export class WaterController {
         if (state) query = query.where('state', '==', state);
         if (district) query = query.where('district', '==', district);
 
+        logger.debug('Executing Firestore query...');
         const snapshot = await query.limit(limit).get();
-        const stations = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        logger.info(`Firestore returned ${snapshot.docs.length} stations`);
 
-        await cacheSet(cacheKey, stations, 3600);
+        const stations = snapshot.docs.map(doc => {
+            const data = doc.data();
+            // Ensure all required fields exist for GraphQL schema
+            return {
+                id: doc.id,
+                code: data.code || doc.id,
+                name: data.name || 'Unknown Station',
+                location: {
+                    latitude: data.latitude || data.location?.latitude || 0,
+                    longitude: data.longitude || data.location?.longitude || 0
+                },
+                state: data.state || 'Unknown',
+                district: data.district || 'Unknown',
+                wellType: data.wellType || data.well_type || null,
+                wellDepth: data.wellDepth || data.depth_of_w || null,
+                aquiferType: data.aquiferType || data.aquifer || null,
+                currentLevel: data.currentLevel || null,
+                lastUpdated: data.lastUpdated || new Date().toISOString(),
+                source: 'DWLR',
+                ...data
+            };
+        });
+
+        if (stations.length > 0) {
+            await cacheSet(cacheKey, stations, 3600);
+        }
         return stations;
     }
 
