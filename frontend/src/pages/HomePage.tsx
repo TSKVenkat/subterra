@@ -1,25 +1,48 @@
 import { useState } from 'react';
-import { RefreshCw, ChevronDown, Droplet, AlertTriangle, BarChart3 } from 'lucide-react';
+import { RefreshCw, ChevronDown, Droplet, AlertTriangle, BarChart3, Loader2 } from 'lucide-react';
+import { useStations, useStateStats } from '../hooks/useApi';
+import { getWaterLevelStatus, statusColors } from '../types';
 
 const states = [
-    'Punjab', 'Haryana', 'Rajasthan', 'Uttar Pradesh',
-    'Maharashtra', 'Gujarat', 'Karnataka', 'Tamil Nadu'
-];
-
-// Mock data - will be replaced with API calls
-const mockStats = {
-    stations: 127,
-    critical: 23,
-    avgLevel: -8.5,
-};
-
-const mockAlerts = [
-    { id: 1, title: 'Critical level in Ludhiana', subtitle: 'Water level dropped below -15m', time: '2h ago', severity: 'critical' },
-    { id: 2, title: 'Low level warning in Amritsar', subtitle: 'Approaching critical threshold', time: '5h ago', severity: 'warning' },
+    { code: 'PUNJAB', name: 'Punjab' },
+    { code: 'HARYANA', name: 'Haryana' },
+    { code: 'RAJASTHAN', name: 'Rajasthan' },
+    { code: 'UTTAR PRADESH', name: 'Uttar Pradesh' },
+    { code: 'MAHARASHTRA', name: 'Maharashtra' },
+    { code: 'GUJARAT', name: 'Gujarat' },
+    { code: 'KARNATAKA', name: 'Karnataka' },
+    { code: 'TAMIL NADU', name: 'Tamil Nadu' },
 ];
 
 export default function HomePage() {
-    const [selectedState, setSelectedState] = useState('Punjab');
+    const [selectedState, setSelectedState] = useState('PUNJAB');
+
+    // Fetch real data from API
+    const { data: stations, isLoading: stationsLoading, refetch: refetchStations } = useStations(selectedState);
+    const { data: stats, isLoading: statsLoading, refetch: refetchStats } = useStateStats(selectedState);
+
+    const totalStations = stats?.totalStations || stations?.length || 0;
+    const criticalStations = stats?.criticalStations ||
+        stations?.filter(s => s.currentLevel && s.currentLevel < -15).length || 0;
+    const avgLevel = stats?.averageLevel ||
+        (stations?.length ? stations.reduce((sum, s) => sum + (s.currentLevel || 0), 0) / stations.length : 0);
+
+    const handleRefresh = () => {
+        refetchStations();
+        refetchStats();
+    };
+
+    // Get recent alerts from critical stations
+    const criticalAlerts = stations
+        ?.filter(s => s.currentLevel && s.currentLevel < -10)
+        .slice(0, 3)
+        .map(s => ({
+            id: s.id,
+            title: `${getWaterLevelStatus(s.currentLevel!).toUpperCase()} in ${s.district || s.name}`,
+            subtitle: `Water level at ${s.currentLevel?.toFixed(1)}m`,
+            time: s.lastUpdated ? formatTimeAgo(new Date(s.lastUpdated)) : 'Recently',
+            severity: getWaterLevelStatus(s.currentLevel!),
+        })) || [];
 
     return (
         <div className="min-h-screen bg-[var(--color-background)]">
@@ -27,8 +50,12 @@ export default function HomePage() {
             <header className="bg-[var(--color-surface)] p-4 shadow-sm">
                 <div className="flex justify-between items-center">
                     <h1 className="text-xl font-bold text-[var(--color-primary)]">Subterra</h1>
-                    <button className="p-2 rounded-full hover:bg-gray-100 transition-colors">
-                        <RefreshCw size={20} className="text-[var(--color-text-secondary)]" />
+                    <button
+                        onClick={handleRefresh}
+                        className="p-2 rounded-full hover:bg-gray-100 transition-colors"
+                        disabled={stationsLoading || statsLoading}
+                    >
+                        <RefreshCw size={20} className={`text-[var(--color-text-secondary)] ${stationsLoading ? 'animate-spin' : ''}`} />
                     </button>
                 </div>
             </header>
@@ -42,7 +69,7 @@ export default function HomePage() {
                         className="w-full p-3 pr-10 bg-[var(--color-surface-variant)] rounded-xl border-none appearance-none text-[var(--color-text)] font-medium focus:ring-2 focus:ring-[var(--color-primary)] outline-none"
                     >
                         {states.map((state) => (
-                            <option key={state} value={state}>{state}</option>
+                            <option key={state.code} value={state.code}>{state.name}</option>
                         ))}
                     </select>
                     <ChevronDown size={20} className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--color-text-secondary)] pointer-events-none" />
@@ -50,66 +77,94 @@ export default function HomePage() {
 
                 {/* Stats Cards */}
                 <div className="grid grid-cols-3 gap-3">
-                    <StatCard
-                        icon={<Droplet />}
-                        value={mockStats.stations.toString()}
-                        label="Stations"
-                        color="var(--color-primary)"
-                    />
-                    <StatCard
-                        icon={<AlertTriangle />}
-                        value={mockStats.critical.toString()}
-                        label="Critical"
-                        color="var(--color-critical)"
-                    />
-                    <StatCard
-                        icon={<BarChart3 />}
-                        value={`${mockStats.avgLevel}m`}
-                        label="Avg Level"
-                        color="var(--color-warning)"
-                    />
+                    {stationsLoading || statsLoading ? (
+                        <>
+                            <LoadingCard />
+                            <LoadingCard />
+                            <LoadingCard />
+                        </>
+                    ) : (
+                        <>
+                            <StatCard
+                                icon={<Droplet />}
+                                value={totalStations.toString()}
+                                label="Stations"
+                                color="var(--color-primary)"
+                            />
+                            <StatCard
+                                icon={<AlertTriangle />}
+                                value={criticalStations.toString()}
+                                label="Critical"
+                                color="var(--color-critical)"
+                            />
+                            <StatCard
+                                icon={<BarChart3 />}
+                                value={`${avgLevel.toFixed(1)}m`}
+                                label="Avg Level"
+                                color="var(--color-warning)"
+                            />
+                        </>
+                    )}
                 </div>
 
                 {/* Water Level Chart */}
                 <div className="bg-[var(--color-surface)] rounded-2xl p-4 shadow-sm">
-                    <h2 className="text-base font-semibold text-[var(--color-text)]">Water Level Trend</h2>
-                    <p className="text-xs text-[var(--color-text-secondary)] mb-4">Last 30 days</p>
+                    <h2 className="text-base font-semibold text-[var(--color-text)]">Water Level Distribution</h2>
+                    <p className="text-xs text-[var(--color-text-secondary)] mb-4">{selectedState}</p>
 
-                    {/* Simple SVG Chart */}
-                    <div className="h-40">
-                        <svg viewBox="0 0 300 100" className="w-full h-full">
-                            <defs>
-                                <linearGradient id="chartGradient" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="0%" stopColor="var(--color-primary)" stopOpacity="0.2" />
-                                    <stop offset="100%" stopColor="var(--color-primary)" stopOpacity="0" />
-                                </linearGradient>
-                            </defs>
-                            <path
-                                d="M 0 70 Q 50 60, 75 65 T 150 75 T 225 70 T 300 80"
-                                fill="none"
-                                stroke="var(--color-primary)"
-                                strokeWidth="2"
-                            />
-                            <path
-                                d="M 0 70 Q 50 60, 75 65 T 150 75 T 225 70 T 300 80 L 300 100 L 0 100 Z"
-                                fill="url(#chartGradient)"
-                            />
-                        </svg>
-                    </div>
+                    {stationsLoading ? (
+                        <div className="h-40 flex items-center justify-center">
+                            <Loader2 className="animate-spin text-[var(--color-primary)]" />
+                        </div>
+                    ) : (
+                        <div className="h-40">
+                            {/* Distribution bars */}
+                            <div className="flex items-end h-32 gap-1">
+                                {getLevelDistribution(stations || []).map((count, i) => (
+                                    <div
+                                        key={i}
+                                        className="flex-1 rounded-t transition-all"
+                                        style={{
+                                            height: `${Math.max(10, (count / Math.max(...getLevelDistribution(stations || []))) * 100)}%`,
+                                            backgroundColor: getBarColor(i),
+                                        }}
+                                    />
+                                ))}
+                            </div>
+                            <div className="flex justify-between text-xs text-[var(--color-text-secondary)] mt-2">
+                                <span>&lt;-20m</span>
+                                <span>-15m</span>
+                                <span>-10m</span>
+                                <span>-5m</span>
+                                <span>&gt;0m</span>
+                            </div>
+                        </div>
+                    )}
                 </div>
 
                 {/* Recent Alerts */}
                 <div>
                     <div className="flex justify-between items-center mb-3">
-                        <h2 className="text-base font-semibold text-[var(--color-text)]">Recent Alerts</h2>
+                        <h2 className="text-base font-semibold text-[var(--color-text)]">Stations Needing Attention</h2>
                         <button className="text-sm text-[var(--color-primary)] font-medium">View All</button>
                     </div>
 
-                    <div className="space-y-2">
-                        {mockAlerts.map((alert) => (
-                            <AlertCard key={alert.id} {...alert} />
-                        ))}
-                    </div>
+                    {stationsLoading ? (
+                        <div className="space-y-2">
+                            <LoadingAlert />
+                            <LoadingAlert />
+                        </div>
+                    ) : criticalAlerts.length > 0 ? (
+                        <div className="space-y-2">
+                            {criticalAlerts.map((alert) => (
+                                <AlertCard key={alert.id} {...alert} />
+                            ))}
+                        </div>
+                    ) : (
+                        <div className="bg-[var(--color-surface)] rounded-xl p-6 text-center">
+                            <p className="text-[var(--color-text-secondary)]">All stations in normal range 🎉</p>
+                        </div>
+                    )}
                 </div>
 
                 {/* Quick Actions */}
@@ -121,6 +176,59 @@ export default function HomePage() {
                         <ActionButton icon="📊" label="Export" />
                     </div>
                 </div>
+
+                {/* Data source info */}
+                <p className="text-xs text-center text-[var(--color-text-secondary)]">
+                    Data from India-WRIS DWLR Network • Updated every 6 hours
+                </p>
+            </div>
+        </div>
+    );
+}
+
+function getLevelDistribution(stations: any[]): number[] {
+    const buckets = [0, 0, 0, 0, 0]; // <-20, -20 to -15, -15 to -10, -10 to -5, >-5
+    stations.forEach(s => {
+        const level = s.currentLevel || 0;
+        if (level < -20) buckets[0]++;
+        else if (level < -15) buckets[1]++;
+        else if (level < -10) buckets[2]++;
+        else if (level < -5) buckets[3]++;
+        else buckets[4]++;
+    });
+    return buckets;
+}
+
+function getBarColor(index: number): string {
+    const colors = ['#E63946', '#F4A261', '#E9C46A', '#52B788', '#2D6A4F'];
+    return colors[index];
+}
+
+function formatTimeAgo(date: Date): string {
+    const diff = Date.now() - date.getTime();
+    const hours = Math.floor(diff / (1000 * 60 * 60));
+    if (hours < 1) return 'Just now';
+    if (hours < 24) return `${hours}h ago`;
+    return `${Math.floor(hours / 24)}d ago`;
+}
+
+function LoadingCard() {
+    return (
+        <div className="bg-[var(--color-surface)] rounded-xl p-3 shadow-sm animate-pulse">
+            <div className="w-6 h-6 bg-gray-200 rounded mx-auto mb-2" />
+            <div className="w-12 h-5 bg-gray-200 rounded mx-auto mb-1" />
+            <div className="w-10 h-3 bg-gray-200 rounded mx-auto" />
+        </div>
+    );
+}
+
+function LoadingAlert() {
+    return (
+        <div className="bg-[var(--color-surface)] rounded-xl p-3 shadow-sm animate-pulse flex gap-3">
+            <div className="w-10 h-10 bg-gray-200 rounded-lg" />
+            <div className="flex-1">
+                <div className="w-32 h-4 bg-gray-200 rounded mb-2" />
+                <div className="w-24 h-3 bg-gray-200 rounded" />
             </div>
         </div>
     );
@@ -139,7 +247,7 @@ function StatCard({ icon, value, label, color }: { icon: React.ReactNode; value:
 }
 
 function AlertCard({ title, subtitle, time, severity }: { title: string; subtitle: string; time: string; severity: string }) {
-    const color = severity === 'critical' ? 'var(--color-critical)' : 'var(--color-warning)';
+    const color = statusColors[severity as keyof typeof statusColors] || 'var(--color-warning)';
 
     return (
         <div className="bg-[var(--color-surface)] rounded-xl p-3 shadow-sm flex items-center gap-3">

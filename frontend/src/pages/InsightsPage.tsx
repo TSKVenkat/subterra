@@ -1,41 +1,49 @@
 import { useState } from 'react';
-import { Sparkles, Globe, FileText, Scale, ChevronDown, Download, RefreshCw } from 'lucide-react';
+import { Sparkles, Globe, FileText, Scale, ChevronDown, Download, RefreshCw, Loader2, AlertCircle } from 'lucide-react';
+import { useInsight, useStateStats } from '../hooks/useApi';
+import { useAppStore } from '../store/appStore';
 
-const states = ['Punjab', 'Haryana', 'Rajasthan', 'Uttar Pradesh', 'Maharashtra', 'Karnataka'];
+const states = [
+    { code: 'PUNJAB', name: 'Punjab' },
+    { code: 'HARYANA', name: 'Haryana' },
+    { code: 'RAJASTHAN', name: 'Rajasthan' },
+    { code: 'UTTAR PRADESH', name: 'Uttar Pradesh' },
+    { code: 'MAHARASHTRA', name: 'Maharashtra' },
+    { code: 'KARNATAKA', name: 'Karnataka' },
+];
+
 const insightTypes = [
     { id: 'state', label: 'State Analysis', icon: FileText },
     { id: 'seasonal', label: 'Seasonal Report', icon: Globe },
     { id: 'policy', label: 'Policy', icon: Scale },
 ];
 
-const languages = ['English', 'हिन्दी', 'ਪੰਜਾਬੀ', 'தமிழ்', 'తెలుగు', 'ಕನ್ನಡ'];
-
 export default function InsightsPage() {
-    const [selectedState, setSelectedState] = useState('Punjab');
+    const { selectedState, setSelectedState, language } = useAppStore();
     const [selectedType, setSelectedType] = useState('state');
-    const [isGenerating, setIsGenerating] = useState(false);
-    const [insight, setInsight] = useState<string | null>(null);
+    const [fetchInsight, setFetchInsight] = useState(false);
 
-    const generateInsight = () => {
-        setIsGenerating(true);
-        // Simulate API call
-        setTimeout(() => {
-            setInsight(`**Water Management Report - ${selectedState}**
+    // Fetch AI insight from backend
+    const { data: insight, isLoading, error, refetch } = useInsight(
+        fetchInsight ? selectedState : '',
+        language
+    );
 
-Current groundwater levels indicate a HIGH risk situation. Analysis of DWLR data shows:
+    // Fetch state stats for recommendations
+    const { data: stats } = useStateStats(selectedState);
 
-• Average water level: -9.8m below ground
-• Critical stations: 23 out of 127 (18%)
-• 30-day trend: Declining at 0.08m/week
+    const handleGenerate = () => {
+        setFetchInsight(true);
+        if (fetchInsight) {
+            refetch();
+        }
+    };
 
-**Key Factors:**
-1. Below-average monsoon rainfall
-2. Increased agricultural pumping
-3. Delayed recharge due to soil conditions
-
-**Outlook:** Water levels expected to stabilize during monsoon season. Recommend activating rainwater harvesting infrastructure.`);
-            setIsGenerating(false);
-        }, 2000);
+    const riskColor = {
+        CRITICAL: 'var(--color-critical)',
+        HIGH: 'var(--color-warning)',
+        MODERATE: '#E9C46A',
+        LOW: 'var(--color-safe)',
     };
 
     return (
@@ -53,11 +61,14 @@ Current groundwater levels indicate a HIGH risk situation. Analysis of DWLR data
                 <div className="relative">
                     <select
                         value={selectedState}
-                        onChange={(e) => setSelectedState(e.target.value)}
+                        onChange={(e) => {
+                            setSelectedState(e.target.value);
+                            setFetchInsight(false);
+                        }}
                         className="w-full p-3 pr-10 bg-[var(--color-surface-variant)] rounded-xl appearance-none text-[var(--color-text)] font-medium outline-none focus:ring-2 focus:ring-[var(--color-primary)]"
                     >
                         {states.map((state) => (
-                            <option key={state} value={state}>{state}</option>
+                            <option key={state.code} value={state.code}>{state.name}</option>
                         ))}
                     </select>
                     <ChevronDown size={20} className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--color-text-secondary)] pointer-events-none" />
@@ -87,14 +98,14 @@ Current groundwater levels indicate a HIGH risk situation. Analysis of DWLR data
 
                 {/* Generate Button */}
                 <button
-                    onClick={generateInsight}
-                    disabled={isGenerating}
+                    onClick={handleGenerate}
+                    disabled={isLoading}
                     className="w-full p-4 bg-[var(--color-primary)] text-white rounded-xl font-medium flex items-center justify-center gap-2 disabled:opacity-50 transition-opacity"
                 >
-                    {isGenerating ? (
+                    {isLoading ? (
                         <>
-                            <RefreshCw size={20} className="animate-spin" />
-                            Generating...
+                            <Loader2 size={20} className="animate-spin" />
+                            Generating from Gemini AI...
                         </>
                     ) : (
                         <>
@@ -104,31 +115,75 @@ Current groundwater levels indicate a HIGH risk situation. Analysis of DWLR data
                     )}
                 </button>
 
+                {/* Error */}
+                {error && (
+                    <div className="bg-red-50 text-red-700 p-4 rounded-xl flex items-start gap-3">
+                        <AlertCircle size={20} className="mt-0.5" />
+                        <div>
+                            <p className="font-medium">Failed to generate insight</p>
+                            <p className="text-sm">Make sure the backend is running with a valid Gemini API key.</p>
+                        </div>
+                    </div>
+                )}
+
                 {/* Generated Insight */}
-                {insight && (
+                {insight && !isLoading && (
                     <div className="bg-[var(--color-surface)] rounded-2xl p-4 shadow-sm">
                         <div className="flex items-center gap-3 mb-4">
                             <div className="w-10 h-10 rounded-lg bg-[var(--color-primary)] bg-opacity-10 flex items-center justify-center">
                                 <Sparkles size={20} className="text-[var(--color-primary)]" />
                             </div>
-                            <div>
-                                <p className="font-semibold text-[var(--color-text)]">AI Generated Insight</p>
-                                <p className="text-xs text-[var(--color-text-secondary)]">{selectedState}</p>
+                            <div className="flex-1">
+                                <div className="flex items-center gap-2">
+                                    <p className="font-semibold text-[var(--color-text)]">AI Generated Insight</p>
+                                    <span
+                                        className="px-2 py-0.5 rounded text-xs font-medium text-white"
+                                        style={{ backgroundColor: riskColor[insight.riskLevel as keyof typeof riskColor] || 'gray' }}
+                                    >
+                                        {insight.riskLevel}
+                                    </span>
+                                </div>
+                                <p className="text-xs text-[var(--color-text-secondary)]">
+                                    {states.find(s => s.code === insight.stateCode)?.name} • {new Date(insight.generatedAt).toLocaleDateString()}
+                                </p>
                             </div>
                         </div>
 
-                        <div className="prose prose-sm max-w-none text-[var(--color-text)]">
-                            {insight.split('\n').map((line, i) => (
-                                <p key={i} className="mb-2">{line}</p>
-                            ))}
+                        {/* Summary */}
+                        <div className="bg-gray-50 rounded-lg p-3 mb-4">
+                            <p className="text-sm font-medium text-[var(--color-text)]">{insight.summary}</p>
                         </div>
+
+                        {/* Full content */}
+                        <div className="prose prose-sm max-w-none text-[var(--color-text)] text-sm whitespace-pre-wrap">
+                            {insight.content}
+                        </div>
+
+                        {/* Recommendations */}
+                        {insight.recommendations?.length > 0 && (
+                            <div className="mt-4 pt-4 border-t">
+                                <h3 className="font-medium text-[var(--color-text)] mb-2 flex items-center gap-2">
+                                    💡 Recommendations
+                                </h3>
+                                <ul className="space-y-2">
+                                    {insight.recommendations.map((rec, i) => (
+                                        <li key={i} className="flex items-start gap-2 text-sm text-[var(--color-text-secondary)]">
+                                            <span className="w-5 h-5 rounded-full bg-[var(--color-primary)] bg-opacity-10 text-[var(--color-primary)] text-xs flex items-center justify-center flex-shrink-0">
+                                                {i + 1}
+                                            </span>
+                                            {rec}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
 
                         <div className="flex gap-2 mt-4">
                             <button className="flex-1 p-2 border border-gray-200 rounded-lg text-sm font-medium flex items-center justify-center gap-1 hover:bg-gray-50">
                                 <Download size={16} /> Export PDF
                             </button>
                             <button
-                                onClick={generateInsight}
+                                onClick={handleGenerate}
                                 className="flex-1 p-2 border border-gray-200 rounded-lg text-sm font-medium flex items-center justify-center gap-1 hover:bg-gray-50"
                             >
                                 <RefreshCw size={16} /> Regenerate
@@ -137,40 +192,46 @@ Current groundwater levels indicate a HIGH risk situation. Analysis of DWLR data
                     </div>
                 )}
 
-                {/* Recommendations */}
-                {!insight && (
+                {/* Stats Summary (shown before generating) */}
+                {!insight && stats && (
                     <div className="bg-[var(--color-surface)] rounded-2xl p-4 shadow-sm">
                         <div className="flex items-center gap-2 mb-4">
-                            <span className="px-2 py-1 bg-[var(--color-warning)] bg-opacity-10 text-[var(--color-warning)] text-xs font-medium rounded">
-                                HIGH
+                            <span className={`px-2 py-1 text-xs font-medium rounded ${stats.criticalStations > 20 ? 'bg-red-100 text-red-700' :
+                                    stats.criticalStations > 10 ? 'bg-orange-100 text-orange-700' :
+                                        'bg-green-100 text-green-700'
+                                }`}>
+                                {stats.criticalStations > 20 ? 'HIGH RISK' : stats.criticalStations > 10 ? 'MODERATE' : 'LOW RISK'}
                             </span>
-                            <h2 className="font-semibold text-[var(--color-text)]">Punjab Assessment</h2>
+                            <h2 className="font-semibold text-[var(--color-text)]">
+                                {states.find(s => s.code === selectedState)?.name} Overview
+                            </h2>
                         </div>
 
-                        <p className="text-sm text-[var(--color-text-secondary)] mb-4">
-                            Current groundwater status in Punjab shows concerning trends. Out of 127 DWLR stations, 23 (18%) are at critical levels below -15m.
-                        </p>
+                        <div className="grid grid-cols-3 gap-3 mb-4">
+                            <div className="text-center">
+                                <p className="text-2xl font-bold text-[var(--color-primary)]">{stats.totalStations}</p>
+                                <p className="text-xs text-[var(--color-text-secondary)]">Total Stations</p>
+                            </div>
+                            <div className="text-center">
+                                <p className="text-2xl font-bold text-[var(--color-critical)]">{stats.criticalStations}</p>
+                                <p className="text-xs text-[var(--color-text-secondary)]">Critical</p>
+                            </div>
+                            <div className="text-center">
+                                <p className="text-2xl font-bold text-[var(--color-warning)]">{stats.averageLevel?.toFixed(1) || 'N/A'}m</p>
+                                <p className="text-xs text-[var(--color-text-secondary)]">Avg Level</p>
+                            </div>
+                        </div>
 
-                        <h3 className="font-medium text-[var(--color-text)] mb-2 flex items-center gap-2">
-                            💡 Recommendations
-                        </h3>
-                        <ul className="space-y-2">
-                            {[
-                                'Reduce irrigation pumping by 20%',
-                                'Implement drip irrigation for crops',
-                                'Harvest rainwater using traditional johads',
-                                'Consider crop diversification',
-                            ].map((rec, i) => (
-                                <li key={i} className="flex items-start gap-2 text-sm text-[var(--color-text-secondary)]">
-                                    <span className="w-5 h-5 rounded-full bg-[var(--color-primary)] bg-opacity-10 text-[var(--color-primary)] text-xs flex items-center justify-center flex-shrink-0">
-                                        {i + 1}
-                                    </span>
-                                    {rec}
-                                </li>
-                            ))}
-                        </ul>
+                        <p className="text-sm text-[var(--color-text-secondary)]">
+                            Click "Generate Insight" to get AI-powered analysis and recommendations from Gemini.
+                        </p>
                     </div>
                 )}
+
+                {/* Data source */}
+                <p className="text-xs text-center text-[var(--color-text-secondary)]">
+                    Insights powered by Google Gemini AI • Data from India-WRIS
+                </p>
             </div>
         </div>
     );

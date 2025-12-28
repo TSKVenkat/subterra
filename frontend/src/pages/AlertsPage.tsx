@@ -1,23 +1,27 @@
 import { useState } from 'react';
-import { Bell, Plus, X, AlertTriangle, Sparkles, Info, ToggleLeft, ToggleRight, MessageSquare, Trash2, Edit2 } from 'lucide-react';
-
-// Mock data
-const mockAlerts = [
-    { id: 1, title: 'Critical level in Ludhiana', message: 'Water level dropped below -15m threshold', time: '2h ago', severity: 'critical', read: false },
-    { id: 2, title: 'Warning in Amritsar district', message: 'Approaching critical threshold (-12.3m)', time: '5h ago', severity: 'warning', read: false },
-    { id: 3, title: 'Prediction: Karnal at risk', message: 'AI predicts critical levels in 14 days', time: '1d ago', severity: 'prediction', read: true },
-    { id: 4, title: 'Recharge opportunity', message: 'Heavy rainfall expected - prepare harvesting', time: '2d ago', severity: 'info', read: true },
-];
-
-const mockSubscriptions = [
-    { id: 1, name: 'Punjab - All Districts', type: 'State-wide', threshold: -10, sms: true, push: true, active: true },
-    { id: 2, name: 'Ludhiana DWLR', type: 'Station', threshold: -12, sms: true, push: true, active: true },
-    { id: 3, name: 'Rajasthan Critical', type: 'State-wide', threshold: -15, sms: false, push: true, active: false },
-];
+import { Bell, Plus, X, AlertTriangle, Sparkles, Info, ToggleLeft, ToggleRight, MessageSquare, Trash2, Edit2, Loader2 } from 'lucide-react';
+import { useAlerts, useCreateAlert, useDeleteAlert } from '../hooks/useApi';
+import { useAppStore } from '../store/appStore';
+import type { Alert } from '../types';
 
 export default function AlertsPage() {
     const [activeTab, setActiveTab] = useState<'alerts' | 'subscriptions'>('alerts');
     const [showCreateModal, setShowCreateModal] = useState(false);
+    const { userId, smsNotifications, toggleSmsNotifications } = useAppStore();
+
+    // Fetch user alerts from API
+    const { data: alerts, isLoading, error } = useAlerts(userId || 'guest');
+    const deleteAlertMutation = useDeleteAlert();
+
+    const handleDelete = (id: string) => {
+        if (confirm('Delete this alert subscription?')) {
+            deleteAlertMutation.mutate(id);
+        }
+    };
+
+    // Separate active alerts (triggered) and subscriptions
+    const activeAlerts = alerts?.filter(a => a.lastTriggered) || [];
+    const subscriptions = alerts?.filter(a => !a.lastTriggered) || [];
 
     return (
         <div className="min-h-screen bg-[var(--color-background)]">
@@ -35,7 +39,7 @@ export default function AlertsPage() {
                             : 'border-transparent text-[var(--color-text-secondary)]'
                         }`}
                 >
-                    Active Alerts
+                    Active Alerts ({activeAlerts.length})
                 </button>
                 <button
                     onClick={() => setActiveTab('subscriptions')}
@@ -44,16 +48,32 @@ export default function AlertsPage() {
                             : 'border-transparent text-[var(--color-text-secondary)]'
                         }`}
                 >
-                    My Subscriptions
+                    Subscriptions ({subscriptions.length})
                 </button>
             </div>
 
             <div className="p-4">
-                {activeTab === 'alerts' ? (
+                {isLoading ? (
+                    <div className="flex justify-center py-12">
+                        <Loader2 className="animate-spin text-[var(--color-primary)]" size={32} />
+                    </div>
+                ) : error ? (
+                    <div className="bg-red-50 text-red-700 p-4 rounded-xl text-center">
+                        Failed to load alerts. Is the backend running?
+                    </div>
+                ) : activeTab === 'alerts' ? (
                     <div className="space-y-2">
-                        {mockAlerts.map((alert) => (
-                            <AlertCard key={alert.id} {...alert} />
-                        ))}
+                        {activeAlerts.length > 0 ? (
+                            activeAlerts.map((alert) => (
+                                <AlertCard key={alert.id} alert={alert} />
+                            ))
+                        ) : (
+                            <div className="text-center py-12">
+                                <Bell size={48} className="mx-auto text-gray-300 mb-4" />
+                                <p className="text-[var(--color-text-secondary)]">No active alerts</p>
+                                <p className="text-sm text-gray-400">You'll see alerts here when thresholds are crossed</p>
+                            </div>
+                        )}
                     </div>
                 ) : (
                     <div className="space-y-4">
@@ -66,17 +86,33 @@ export default function AlertsPage() {
                                 <p className="font-semibold text-[var(--color-text)]">SMS Alerts</p>
                                 <p className="text-xs text-[var(--color-text-secondary)]">Receive critical alerts via SMS</p>
                             </div>
-                            <button className="text-[var(--color-primary)]">
-                                <ToggleRight size={32} />
+                            <button onClick={toggleSmsNotifications} className="text-[var(--color-primary)]">
+                                {smsNotifications ? <ToggleRight size={32} /> : <ToggleLeft size={32} />}
                             </button>
                         </div>
 
                         {/* Subscriptions */}
                         <h2 className="font-semibold text-[var(--color-text)]">Alert Subscriptions</h2>
                         <div className="space-y-2">
-                            {mockSubscriptions.map((sub) => (
-                                <SubscriptionCard key={sub.id} {...sub} />
-                            ))}
+                            {subscriptions.length > 0 ? (
+                                subscriptions.map((sub) => (
+                                    <SubscriptionCard
+                                        key={sub.id}
+                                        alert={sub}
+                                        onDelete={() => handleDelete(sub.id)}
+                                    />
+                                ))
+                            ) : (
+                                <div className="text-center py-8 bg-[var(--color-surface)] rounded-xl">
+                                    <p className="text-[var(--color-text-secondary)]">No subscriptions yet</p>
+                                    <button
+                                        onClick={() => setShowCreateModal(true)}
+                                        className="mt-2 text-[var(--color-primary)] font-medium"
+                                    >
+                                        Create your first alert
+                                    </button>
+                                </div>
+                            )}
                         </div>
                     </div>
                 )}
@@ -93,81 +129,37 @@ export default function AlertsPage() {
 
             {/* Create Modal */}
             {showCreateModal && (
-                <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-end">
-                    <div className="bg-[var(--color-surface)] w-full rounded-t-2xl p-6 animate-slide-up">
-                        <div className="flex justify-between items-center mb-6">
-                            <h2 className="text-lg font-bold text-[var(--color-text)]">Create Alert</h2>
-                            <button onClick={() => setShowCreateModal(false)}>
-                                <X size={24} className="text-[var(--color-text-secondary)]" />
-                            </button>
-                        </div>
-
-                        <div className="space-y-4">
-                            <div>
-                                <label className="text-sm font-medium text-[var(--color-text)]">State</label>
-                                <select className="w-full mt-1 p-3 bg-[var(--color-surface-variant)] rounded-xl outline-none">
-                                    <option>Punjab</option>
-                                    <option>Haryana</option>
-                                    <option>Rajasthan</option>
-                                </select>
-                            </div>
-
-                            <div>
-                                <label className="text-sm font-medium text-[var(--color-text)]">Threshold (meters)</label>
-                                <input
-                                    type="number"
-                                    placeholder="e.g., -10"
-                                    className="w-full mt-1 p-3 bg-[var(--color-surface-variant)] rounded-xl outline-none"
-                                />
-                            </div>
-
-                            <div className="flex gap-4">
-                                <label className="flex items-center gap-2">
-                                    <input type="checkbox" defaultChecked className="w-4 h-4" />
-                                    <span className="text-sm text-[var(--color-text)]">Push</span>
-                                </label>
-                                <label className="flex items-center gap-2">
-                                    <input type="checkbox" className="w-4 h-4" />
-                                    <span className="text-sm text-[var(--color-text)]">SMS</span>
-                                </label>
-                            </div>
-
-                            <button className="w-full p-4 bg-[var(--color-primary)] text-white rounded-xl font-medium">
-                                Create Alert
-                            </button>
-                        </div>
-                    </div>
-                </div>
+                <CreateAlertModal onClose={() => setShowCreateModal(false)} />
             )}
         </div>
     );
 }
 
-function AlertCard({ title, message, time, severity, read }: { title: string; message: string; time: string; severity: string; read: boolean }) {
+function AlertCard({ alert }: { alert: Alert }) {
     const getIcon = () => {
-        switch (severity) {
-            case 'critical': return <AlertTriangle size={20} />;
-            case 'warning': return <AlertTriangle size={20} />;
-            case 'prediction': return <Sparkles size={20} />;
+        switch (alert.alertType) {
+            case 'CRITICAL': return <AlertTriangle size={20} />;
+            case 'PREDICTION': return <Sparkles size={20} />;
             default: return <Info size={20} />;
         }
     };
 
     const getColor = () => {
-        switch (severity) {
-            case 'critical': return 'var(--color-critical)';
-            case 'warning': return 'var(--color-warning)';
-            case 'prediction': return 'var(--color-primary)';
+        switch (alert.alertType) {
+            case 'CRITICAL': return 'var(--color-critical)';
+            case 'LOW_LEVEL': return 'var(--color-warning)';
+            case 'PREDICTION': return 'var(--color-primary)';
             default: return 'var(--color-safe)';
         }
     };
 
     const color = getColor();
+    const timeAgo = alert.lastTriggered ? formatTimeAgo(new Date(alert.lastTriggered)) : '';
 
     return (
         <div
-            className={`bg-[var(--color-surface)] rounded-xl p-3 shadow-sm flex items-center gap-3 ${!read ? 'border-l-4' : ''}`}
-            style={{ borderColor: !read ? color : undefined }}
+            className="bg-[var(--color-surface)] rounded-xl p-3 shadow-sm flex items-center gap-3 border-l-4"
+            style={{ borderColor: color }}
         >
             <div
                 className="w-10 h-10 rounded-lg flex items-center justify-center"
@@ -176,49 +168,148 @@ function AlertCard({ title, message, time, severity, read }: { title: string; me
                 {getIcon()}
             </div>
             <div className="flex-1 min-w-0">
-                <p className={`text-sm text-[var(--color-text)] truncate ${!read ? 'font-semibold' : ''}`}>{title}</p>
-                <p className="text-xs text-[var(--color-text-secondary)] truncate">{message}</p>
+                <p className="text-sm font-semibold text-[var(--color-text)] truncate">
+                    {alert.state || alert.stationCode} - {alert.alertType}
+                </p>
+                <p className="text-xs text-[var(--color-text-secondary)] truncate">
+                    Threshold: {alert.threshold}m
+                </p>
             </div>
             <div className="text-right">
-                <p className="text-xs text-[var(--color-text-secondary)]">{time}</p>
-                {!read && <div className="w-2 h-2 rounded-full mt-1 ml-auto" style={{ backgroundColor: color }} />}
+                <p className="text-xs text-[var(--color-text-secondary)]">{timeAgo}</p>
+                <div className="w-2 h-2 rounded-full mt-1 ml-auto" style={{ backgroundColor: color }} />
             </div>
         </div>
     );
 }
 
-function SubscriptionCard({ name, type, threshold, sms, push, active }: { name: string; type: string; threshold: number; sms: boolean; push: boolean; active: boolean }) {
+function SubscriptionCard({ alert, onDelete }: { alert: Alert; onDelete: () => void }) {
     return (
         <div className="bg-[var(--color-surface)] rounded-xl p-4 shadow-sm">
             <div className="flex justify-between items-start mb-3">
                 <div>
-                    <p className="font-semibold text-[var(--color-text)]">{name}</p>
-                    <p className="text-xs text-[var(--color-text-secondary)]">{type} • Threshold: {threshold}m</p>
+                    <p className="font-semibold text-[var(--color-text)]">
+                        {alert.state || alert.stationCode || 'All States'}
+                    </p>
+                    <p className="text-xs text-[var(--color-text-secondary)]">
+                        {alert.alertType} • Threshold: {alert.threshold}m
+                    </p>
                 </div>
                 <button className="text-[var(--color-primary)]">
-                    {active ? <ToggleRight size={28} /> : <ToggleLeft size={28} />}
+                    {alert.active ? <ToggleRight size={28} /> : <ToggleLeft size={28} />}
                 </button>
             </div>
 
             <div className="flex items-center gap-2">
-                {push && (
-                    <span className="flex items-center gap-1 px-2 py-1 bg-[var(--color-primary)] bg-opacity-10 rounded text-xs text-[var(--color-primary)]">
-                        <Bell size={12} /> Push
-                    </span>
-                )}
-                {sms && (
-                    <span className="flex items-center gap-1 px-2 py-1 bg-[var(--color-secondary)] bg-opacity-10 rounded text-xs text-[var(--color-secondary)]">
-                        <MessageSquare size={12} /> SMS
-                    </span>
-                )}
+                <span className="flex items-center gap-1 px-2 py-1 bg-[var(--color-primary)] bg-opacity-10 rounded text-xs text-[var(--color-primary)]">
+                    <Bell size={12} /> Push
+                </span>
                 <div className="flex-1" />
                 <button className="p-1 hover:bg-gray-100 rounded">
                     <Edit2 size={16} className="text-[var(--color-text-secondary)]" />
                 </button>
-                <button className="p-1 hover:bg-gray-100 rounded">
+                <button onClick={onDelete} className="p-1 hover:bg-gray-100 rounded">
                     <Trash2 size={16} className="text-[var(--color-critical)]" />
                 </button>
             </div>
         </div>
     );
+}
+
+function CreateAlertModal({ onClose }: { onClose: () => void }) {
+    const { userId } = useAppStore();
+    const createAlert = useCreateAlert();
+    const [state, setState] = useState('PUNJAB');
+    const [threshold, setThreshold] = useState('-10');
+    const [alertType, setAlertType] = useState('CRITICAL');
+
+    const handleSubmit = () => {
+        createAlert.mutate({
+            userId: userId || 'guest',
+            input: {
+                state,
+                threshold: parseFloat(threshold),
+                alertType,
+                active: true,
+            },
+        }, {
+            onSuccess: () => onClose(),
+        });
+    };
+
+    return (
+        <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-end">
+            <div className="bg-[var(--color-surface)] w-full rounded-t-2xl p-6">
+                <div className="flex justify-between items-center mb-6">
+                    <h2 className="text-lg font-bold text-[var(--color-text)]">Create Alert</h2>
+                    <button onClick={onClose}>
+                        <X size={24} className="text-[var(--color-text-secondary)]" />
+                    </button>
+                </div>
+
+                <div className="space-y-4">
+                    <div>
+                        <label className="text-sm font-medium text-[var(--color-text)]">State</label>
+                        <select
+                            value={state}
+                            onChange={(e) => setState(e.target.value)}
+                            className="w-full mt-1 p-3 bg-[var(--color-surface-variant)] rounded-xl outline-none"
+                        >
+                            <option value="PUNJAB">Punjab</option>
+                            <option value="HARYANA">Haryana</option>
+                            <option value="RAJASTHAN">Rajasthan</option>
+                            <option value="UTTAR PRADESH">Uttar Pradesh</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label className="text-sm font-medium text-[var(--color-text)]">Threshold (meters)</label>
+                        <input
+                            type="number"
+                            value={threshold}
+                            onChange={(e) => setThreshold(e.target.value)}
+                            placeholder="e.g., -10"
+                            className="w-full mt-1 p-3 bg-[var(--color-surface-variant)] rounded-xl outline-none"
+                        />
+                    </div>
+
+                    <div>
+                        <label className="text-sm font-medium text-[var(--color-text)]">Alert Type</label>
+                        <select
+                            value={alertType}
+                            onChange={(e) => setAlertType(e.target.value)}
+                            className="w-full mt-1 p-3 bg-[var(--color-surface-variant)] rounded-xl outline-none"
+                        >
+                            <option value="CRITICAL">Critical Level</option>
+                            <option value="LOW_LEVEL">Low Level Warning</option>
+                            <option value="PREDICTION">Prediction Alert</option>
+                        </select>
+                    </div>
+
+                    <button
+                        onClick={handleSubmit}
+                        disabled={createAlert.isPending}
+                        className="w-full p-4 bg-[var(--color-primary)] text-white rounded-xl font-medium disabled:opacity-50 flex items-center justify-center gap-2"
+                    >
+                        {createAlert.isPending ? (
+                            <>
+                                <Loader2 size={20} className="animate-spin" />
+                                Creating...
+                            </>
+                        ) : (
+                            'Create Alert'
+                        )}
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+function formatTimeAgo(date: Date): string {
+    const diff = Date.now() - date.getTime();
+    const hours = Math.floor(diff / (1000 * 60 * 60));
+    if (hours < 1) return 'Just now';
+    if (hours < 24) return `${hours}h ago`;
+    return `${Math.floor(hours / 24)}d ago`;
 }

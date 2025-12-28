@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
-import { Filter, LocateFixed, Plus } from 'lucide-react';
+import { Filter, LocateFixed, Plus, Loader2 } from 'lucide-react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { useStations } from '../hooks/useApi';
+import { getWaterLevelStatus, statusColors, type Station } from '../types';
 
-// Fix for default markers
+// Custom marker icon
 const createIcon = (color: string) => {
     return L.divIcon({
         className: 'custom-marker',
@@ -15,36 +17,10 @@ const createIcon = (color: string) => {
       border: 2px solid white;
       border-radius: 50%;
       box-shadow: 0 2px 6px rgba(0,0,0,0.3);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    ">
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="white">
-        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/>
-      </svg>
-    </div>`,
+    "></div>`,
         iconSize: [24, 24],
         iconAnchor: [12, 12],
     });
-};
-
-// Mock station data
-const stations = [
-    { code: 'PB001', name: 'Ludhiana DWLR', lat: 30.901, lng: 75.857, level: -12.5, status: 'critical' },
-    { code: 'PB002', name: 'Amritsar DWLR', lat: 31.634, lng: 74.872, level: -8.2, status: 'warning' },
-    { code: 'PB003', name: 'Patiala DWLR', lat: 30.340, lng: 76.387, level: -5.1, status: 'normal' },
-    { code: 'HR001', name: 'Karnal DWLR', lat: 29.686, lng: 76.991, level: -9.8, status: 'warning' },
-    { code: 'RJ001', name: 'Jaipur DWLR', lat: 26.912, lng: 75.787, level: -15.3, status: 'critical' },
-    { code: 'RJ002', name: 'Jodhpur DWLR', lat: 26.239, lng: 73.024, level: -18.7, status: 'critical' },
-    { code: 'UP001', name: 'Lucknow DWLR', lat: 26.847, lng: 80.946, level: -6.4, status: 'normal' },
-    { code: 'MH001', name: 'Pune DWLR', lat: 18.520, lng: 73.857, level: -4.2, status: 'good' },
-];
-
-const statusColors: Record<string, string> = {
-    critical: '#E63946',
-    warning: '#F4A261',
-    normal: '#52B788',
-    good: '#2D6A4F',
 };
 
 function ResetView() {
@@ -65,10 +41,38 @@ function ResetView() {
 }
 
 export default function MapPage() {
-    const [selectedStation, setSelectedStation] = useState<string | null>(null);
+    const [selectedStation, setSelectedStation] = useState<Station | null>(null);
+    const [statusFilter, setStatusFilter] = useState<string | null>(null);
+
+    // Fetch all stations from API
+    const { data: stations, isLoading, error } = useStations();
+
+    // Filter stations by status
+    const filteredStations = stations?.filter(s => {
+        if (!statusFilter) return true;
+        const level = s.currentLevel || 0;
+        return getWaterLevelStatus(level) === statusFilter;
+    }) || [];
 
     return (
         <div className="relative h-[calc(100vh-4rem)]">
+            {/* Loading overlay */}
+            {isLoading && (
+                <div className="absolute inset-0 z-[1001] bg-white bg-opacity-75 flex items-center justify-center">
+                    <div className="flex flex-col items-center gap-2">
+                        <Loader2 size={32} className="animate-spin text-[var(--color-primary)]" />
+                        <p className="text-sm text-[var(--color-text-secondary)]">Loading stations...</p>
+                    </div>
+                </div>
+            )}
+
+            {/* Error message */}
+            {error && (
+                <div className="absolute top-4 left-1/2 -translate-x-1/2 z-[1001] bg-red-100 text-red-700 px-4 py-2 rounded-lg">
+                    Failed to load stations. Is the backend running?
+                </div>
+            )}
+
             {/* Map */}
             <MapContainer
                 center={[20.5937, 78.9629]}
@@ -83,39 +87,72 @@ export default function MapPage() {
 
                 <ResetView />
 
-                {stations.map((station) => (
-                    <Marker
-                        key={station.code}
-                        position={[station.lat, station.lng]}
-                        icon={createIcon(statusColors[station.status])}
-                        eventHandlers={{
-                            click: () => setSelectedStation(station.code),
-                        }}
-                    >
-                        <Popup>
-                            <div className="min-w-[200px]">
-                                <h3 className="font-semibold text-gray-900">{station.name}</h3>
-                                <p className="text-xs text-gray-500">Code: {station.code}</p>
-                                <div className="mt-2 flex items-center gap-2">
-                                    <span
-                                        className="px-2 py-0.5 rounded text-xs font-medium text-white"
-                                        style={{ backgroundColor: statusColors[station.status] }}
-                                    >
-                                        {station.status.toUpperCase()}
-                                    </span>
-                                    <span className="text-sm font-medium">{station.level}m</span>
+                {filteredStations.map((station) => {
+                    const level = station.currentLevel || 0;
+                    const status = getWaterLevelStatus(level);
+                    const color = statusColors[status];
+
+                    return (
+                        <Marker
+                            key={station.id}
+                            position={[station.location.latitude, station.location.longitude]}
+                            icon={createIcon(color)}
+                            eventHandlers={{
+                                click: () => setSelectedStation(station),
+                            }}
+                        >
+                            <Popup>
+                                <div className="min-w-[200px]">
+                                    <h3 className="font-semibold text-gray-900">{station.name}</h3>
+                                    <p className="text-xs text-gray-500">Code: {station.code}</p>
+                                    <p className="text-xs text-gray-500">{station.state}, {station.district}</p>
+                                    <div className="mt-2 flex items-center gap-2">
+                                        <span
+                                            className="px-2 py-0.5 rounded text-xs font-medium text-white"
+                                            style={{ backgroundColor: color }}
+                                        >
+                                            {status.toUpperCase()}
+                                        </span>
+                                        <span className="text-sm font-medium">{level.toFixed(1)}m</span>
+                                    </div>
+                                    {station.lastUpdated && (
+                                        <p className="text-xs text-gray-400 mt-1">
+                                            Updated: {new Date(station.lastUpdated).toLocaleDateString()}
+                                        </p>
+                                    )}
                                 </div>
-                            </div>
-                        </Popup>
-                    </Marker>
-                ))}
+                            </Popup>
+                        </Marker>
+                    );
+                })}
             </MapContainer>
 
             {/* Filter Button */}
-            <button className="absolute top-4 left-4 z-[1000] bg-white p-2 rounded-lg shadow-md hover:bg-gray-100 flex items-center gap-2">
-                <Filter size={20} className="text-gray-600" />
-                <span className="text-sm font-medium">Filter</span>
-            </button>
+            <div className="absolute top-4 left-4 z-[1000]">
+                <button
+                    onClick={() => setStatusFilter(null)}
+                    className={`bg-white p-2 rounded-lg shadow-md hover:bg-gray-100 flex items-center gap-2 ${!statusFilter ? 'ring-2 ring-[var(--color-primary)]' : ''}`}
+                >
+                    <Filter size={20} className="text-gray-600" />
+                    <span className="text-sm font-medium">
+                        {statusFilter ? `${statusFilter.toUpperCase()} (${filteredStations.length})` : `All (${stations?.length || 0})`}
+                    </span>
+                </button>
+
+                {/* Filter dropdown */}
+                <div className="absolute top-12 left-0 bg-white rounded-lg shadow-lg overflow-hidden">
+                    {['critical', 'warning', 'normal', 'good'].map(status => (
+                        <button
+                            key={status}
+                            onClick={() => setStatusFilter(statusFilter === status ? null : status)}
+                            className={`w-full px-4 py-2 text-left text-sm hover:bg-gray-50 flex items-center gap-2 ${statusFilter === status ? 'bg-gray-100' : ''}`}
+                        >
+                            <div className="w-3 h-3 rounded-full" style={{ backgroundColor: statusColors[status as keyof typeof statusColors] }} />
+                            {status.charAt(0).toUpperCase() + status.slice(1)}
+                        </button>
+                    ))}
+                </div>
+            </div>
 
             {/* Legend */}
             <div className="absolute bottom-20 left-4 z-[1000] bg-white p-3 rounded-lg shadow-md">
@@ -128,8 +165,15 @@ export default function MapPage() {
                 </div>
             </div>
 
+            {/* Station count badge */}
+            <div className="absolute bottom-20 right-4 z-[1000] bg-white px-3 py-2 rounded-lg shadow-md">
+                <p className="text-sm font-medium text-[var(--color-text)]">
+                    {filteredStations.length} stations
+                </p>
+            </div>
+
             {/* FAB */}
-            <button className="absolute bottom-20 right-4 z-[1000] bg-[var(--color-primary)] text-white p-4 rounded-full shadow-lg hover:bg-[var(--color-primary-dark)] flex items-center gap-2">
+            <button className="absolute bottom-36 right-4 z-[1000] bg-[var(--color-primary)] text-white p-4 rounded-full shadow-lg hover:bg-[var(--color-primary-dark)] flex items-center gap-2">
                 <Plus size={20} />
                 <span className="text-sm font-medium">Report</span>
             </button>
