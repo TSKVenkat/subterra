@@ -1,0 +1,230 @@
+import axios from 'axios';
+import { logger } from '../utils/logger.js';
+
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent';
+
+/**
+ * Gemini API Service for AI-powered insights
+ */
+export class GeminiService {
+    constructor() {
+        this.axiosInstance = axios.create({
+            timeout: 60000,
+            headers: {
+                'Content-Type': 'application/json'
+            }
+        });
+    }
+
+    /**
+     * Generate water management insight for a state
+     */
+    async generateInsight(stateCode, stateData, language = 'en') {
+        if (!GEMINI_API_KEY) {
+            logger.warn('Gemini API key not configured - using fallback');
+            return this.generateFallbackInsight(stateCode, stateData, language);
+        }
+
+        try {
+            const prompt = this.buildInsightPrompt(stateCode, stateData, language);
+
+            const response = await this.axiosInstance.post(
+                `${GEMINI_URL}?key=${GEMINI_API_KEY}`,
+                {
+                    contents: [{ parts: [{ text: prompt }] }],
+                    generationConfig: {
+                        temperature: 0.7,
+                        maxOutputTokens: 2048,
+                    }
+                }
+            );
+
+            const content = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
+
+            if (!content) {
+                throw new Error('Empty response from Gemini API');
+            }
+
+            return this.parseInsightResponse(stateCode, content, language);
+
+        } catch (error) {
+            logger.error('Gemini API error:', error.message);
+            return this.generateFallbackInsight(stateCode, stateData, language);
+        }
+    }
+
+    /**
+     * Generate seasonal report
+     */
+    async generateSeasonalReport(stateCode, historicalData, language = 'en') {
+        const prompt = `
+Analyze the following groundwater data for ${stateCode} and provide a seasonal water management report.
+Language: ${this.getLanguageName(language)}
+
+Data Summary:
+- Total stations: ${historicalData.totalStations}
+- Critical stations: ${historicalData.criticalStations}
+- Average water level: ${historicalData.averageLevel}m
+- Trend: ${historicalData.trend}
+- Recent rainfall: ${historicalData.rainfall}mm
+
+Provide:
+1. Current Season Assessment
+2. Comparison with Previous Year
+3. Prediction for Next 3 Months
+4. Recommended Actions for Farmers
+5. Water Conservation Tips
+
+Format as clear, actionable advice for rural farmers.
+`;
+
+        return this.callGemini(prompt, stateCode, language);
+    }
+
+    /**
+     * Generate policy recommendations
+     */
+    async generatePolicyRecommendations(multiStateData, language = 'en') {
+        const prompt = `
+Based on groundwater data from multiple states in India, provide policy recommendations.
+Language: ${this.getLanguageName(language)}
+
+Regional Summary:
+${JSON.stringify(multiStateData, null, 2)}
+
+Provide recommendations for:
+1. Water allocation priorities
+2. Irrigation scheduling
+3. Crop planning suggestions
+4. Community action plans
+5. Government policy suggestions
+
+Focus on practical, implementable solutions.
+`;
+
+        return this.callGemini(prompt, 'NATIONAL', language);
+    }
+
+    async callGemini(prompt, stateCode, language) {
+        if (!GEMINI_API_KEY) {
+            return this.generateFallbackInsight(stateCode, {}, language);
+        }
+
+        try {
+            const response = await this.axiosInstance.post(
+                `${GEMINI_URL}?key=${GEMINI_API_KEY}`,
+                {
+                    contents: [{ parts: [{ text: prompt }] }],
+                    generationConfig: {
+                        temperature: 0.7,
+                        maxOutputTokens: 2048,
+                    }
+                }
+            );
+
+            const content = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
+            return this.parseInsightResponse(stateCode, content, language);
+
+        } catch (error) {
+            logger.error('Gemini API error:', error.message);
+            throw error;
+        }
+    }
+
+    buildInsightPrompt(stateCode, data, language) {
+        return `
+You are an expert water resource management advisor in India.
+Analyze the following groundwater data and provide actionable insights.
+Respond in ${this.getLanguageName(language)}.
+
+State: ${stateCode}
+Data Summary:
+- Total DWLR Stations: ${data.totalStations || 'N/A'}
+- Critical Level Stations: ${data.criticalStations || 'N/A'}
+- Average Water Level: ${data.averageLevel || 'N/A'} meters below ground
+- Trend: ${data.trend || 'N/A'}
+- Recent Rainfall: ${data.rainfall || 'N/A'} mm
+
+Provide:
+1. Overall Assessment (2-3 sentences)
+2. Risk Level (LOW/MODERATE/HIGH/CRITICAL)
+3. Top 3 Recommendations for farmers
+4. Water conservation tips
+5. Predicted outlook for next month
+
+Keep language simple for rural farmers.
+`;
+    }
+
+    parseInsightResponse(stateCode, content, language) {
+        // Extract risk level from content
+        let riskLevel = 'MODERATE';
+        if (content.toLowerCase().includes('critical')) riskLevel = 'CRITICAL';
+        else if (content.toLowerCase().includes('high')) riskLevel = 'HIGH';
+        else if (content.toLowerCase().includes('low')) riskLevel = 'LOW';
+
+        // Extract recommendations
+        const recommendations = this.extractRecommendations(content);
+
+        return {
+            stateCode,
+            content,
+            summary: content.substring(0, 200) + '...',
+            recommendations,
+            riskLevel,
+            generatedAt: new Date().toISOString(),
+            language
+        };
+    }
+
+    extractRecommendations(content) {
+        const recommendations = [];
+        const lines = content.split('\n');
+
+        for (const line of lines) {
+            if (line.match(/^\d+\.|^-|^•/) && line.length > 10) {
+                recommendations.push(line.replace(/^\d+\.|^-|^•/, '').trim());
+            }
+        }
+
+        return recommendations.slice(0, 5);
+    }
+
+    generateFallbackInsight(stateCode, data, language) {
+        const riskLevel = data.criticalStations > 5 ? 'HIGH' : 'MODERATE';
+
+        return {
+            stateCode,
+            content: `Water level analysis for ${stateCode}. Current status requires attention. Please conserve water and follow local irrigation guidelines.`,
+            summary: `Groundwater status for ${stateCode} - ${riskLevel} risk level`,
+            recommendations: [
+                'Monitor water levels regularly',
+                'Use drip irrigation where possible',
+                'Reduce pumping during peak hours',
+                'Consider rainwater harvesting',
+                'Follow crop rotation practices'
+            ],
+            riskLevel,
+            generatedAt: new Date().toISOString(),
+            language
+        };
+    }
+
+    getLanguageName(code) {
+        const languages = {
+            en: 'English',
+            hi: 'Hindi',
+            ta: 'Tamil',
+            te: 'Telugu',
+            kn: 'Kannada',
+            ml: 'Malayalam',
+            bn: 'Bengali',
+            gu: 'Gujarati',
+            mr: 'Marathi',
+            pa: 'Punjabi',
+            or: 'Odia'
+        };
+        return languages[code] || 'English';
+    }
+}
