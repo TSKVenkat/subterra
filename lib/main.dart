@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:graphql_flutter/graphql_flutter.dart';
 import 'firebase_options.dart';
 import 'app/app.dart';
 import 'core/constants/app_constants.dart';
@@ -17,6 +18,11 @@ void main() async {
   
   // Initialize Hive for offline storage
   await Hive.initFlutter();
+  
+  // Initialize GraphQL Hive store (must be after Hive.initFlutter)
+  await initHiveForFlutter();
+  
+  // Open app-specific boxes
   await Hive.openBox(AppConstants.cacheBoxName);
   await Hive.openBox(AppConstants.settingsBoxName);
   
