@@ -1,0 +1,276 @@
+import { getFirestore } from '../config/firebase.js';
+import { cacheGet, cacheSet } from '../config/redis.js';
+import { WRISService } from '../services/wrisService.js';
+import { logger } from '../utils/logger.js';
+
+const wrisService = new WRISService();
+
+/**
+ * Water Data Controller
+ * Handles all water-related data operations
+ */
+export class WaterController {
+    /**
+     * Get stations with optional filters
+     */
+    async getStations({ state, district, limit = 100 }) {
+        const cacheKey = `stations:${state || 'all'}:${district || 'all'}:${limit}`;
+
+        const cached = await cacheGet(cacheKey);
+        if (cached) return cached;
+
+        const db = getFirestore();
+        if (!db) {
+            // Fallback: fetch directly from WRIS
+            const data = await wrisService.fetchData('groundwater', state || 'PUNJAB', district || 'ALL', 7);
+            return this.extractUniqueStations(data);
+        }
+
+        let query = db.collection('stations');
+
+        if (state) query = query.where('state', '==', state);
+        if (district) query = query.where('district', '==', district);
+
+        const snapshot = await query.limit(limit).get();
+        const stations = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+        await cacheSet(cacheKey, stations, 3600);
+        return stations;
+    }
+
+    /**
+     * Get station by ID
+     */
+    async getStationById(id) {
+        const db = getFirestore();
+        if (!db) return null;
+
+        const doc = await db.collection('stations').doc(id).get();
+        return doc.exists ? { id: doc.id, ...doc.data() } : null;
+    }
+
+    /**
+     * Get station by code
+     */
+    async getStationByCode(code) {
+        const db = getFirestore();
+        if (!db) return null;
+
+        const snapshot = await db.collection('stations')
+            .where('code', '==', code)
+            .limit(1)
+            .get();
+
+        if (snapshot.empty) return null;
+        const doc = snapshot.docs[0];
+        return { id: doc.id, ...doc.data() };
+    }
+
+    /**
+     * Get readings for a station
+     */
+    async getReadings(stationCode, days = 30) {
+        const cacheKey = `readings:${stationCode}:${days}`;
+
+        const cached = await cacheGet(cacheKey);
+        if (cached) return cached;
+
+        const db = getFirestore();
+
+        if (!db) {
+            // Fetch from WRIS directly
+            const allData = await wrisService.fetchData('groundwater', '', '', days);
+            return allData.filter(r => r.stationCode === stationCode);
+        }
+
+        const cutoff = new Date();
+        cutoff.setDate(cutoff.getDate() - days);
+
+        const snapshot = await db.collection('waterReadings')
+            .where('stationCode', '==', stationCode)
+            .where('dataTime', '>=', cutoff.toISOString())
+            .orderBy('dataTime', 'desc')
+            .get();
+
+        const readings = snapshot.docs.map(doc => ({
+            id: doc.id,
+            ...doc.data(),
+            timestamp: doc.data().dataTime
+        }));
+
+        await cacheSet(cacheKey, readings, 1800); // 30 min cache
+        return readings;
+    }
+
+    /**
+     * Get latest readings for state/district
+     */
+    async getLatestReadings(state, district) {
+        const data = await wrisService.fetchData('groundwater', state, district || 'ALL', 1);
+        return data.map(r => ({
+            id: r.stationCode,
+            stationCode: r.stationCode,
+            level: r.level,
+            unit: r.unit,
+            timestamp: r.dataTime,
+            source: 'DWLR'
+        }));
+    }
+
+    /**
+     * Get predictions for a station
+     * TODO: Integrate with TFT model
+     */
+    async getPredictions(stationCode, horizon = 7) {
+        const cacheKey = `predictions:${stationCode}:${horizon}`;
+
+        const cached = await cacheGet(cacheKey);
+        if (cached) return cached;
+
+        // Get historical readings for simple prediction
+        const readings = await this.getReadings(stationCode, 90);
+
+        if (readings.length < 7) {
+            return [];
+        }
+
+        // Simple linear regression for now (will be replaced by TFT)
+        const predictions = this.generateSimplePredictions(readings, horizon);
+
+        await cacheSet(cacheKey, predictions, 21600); // 6 hour cache
+        return predictions;
+    }
+
+    /**
+     * Get state-level data for insights
+     */
+    async getStateData(stateCode) {
+        const stations = await this.getStations({ state: stateCode });
+
+        const criticalThreshold = -10; // meters below ground
+        const criticalStations = stations.filter(s =>
+            s.currentLevel && s.currentLevel < criticalThreshold
+        );
+
+        const levels = stations
+            .filter(s => s.currentLevel)
+            .map(s => s.currentLevel);
+
+        const averageLevel = levels.length > 0
+            ? levels.reduce((a, b) => a + b, 0) / levels.length
+            : null;
+
+        return {
+            totalStations: stations.length,
+            criticalStations: criticalStations.length,
+            averageLevel,
+            trend: this.calculateTrend(stations),
+            rainfall: null // Will be fetched from NASA
+        };
+    }
+
+    /**
+     * Get state statistics
+     */
+    async getStateStats(stateCode) {
+        const data = await this.getStateData(stateCode);
+        return {
+            stateCode,
+            ...data,
+            lastUpdated: new Date().toISOString()
+        };
+    }
+
+    /**
+     * Get user by ID
+     */
+    async getUser(id) {
+        const db = getFirestore();
+        if (!db) return null;
+
+        const doc = await db.collection('users').doc(id).get();
+        return doc.exists ? { id: doc.id, ...doc.data() } : null;
+    }
+
+    // Helper methods
+    extractUniqueStations(data) {
+        const stationMap = new Map();
+
+        for (const record of data) {
+            if (!stationMap.has(record.stationCode)) {
+                stationMap.set(record.stationCode, {
+                    id: record.stationCode,
+                    code: record.stationCode,
+                    name: record.stationName,
+                    location: {
+                        latitude: record.latitude,
+                        longitude: record.longitude
+                    },
+                    state: record.state,
+                    district: record.district,
+                    tehsil: record.tehsil,
+                    block: record.block,
+                    village: record.village,
+                    wellType: record.wellType,
+                    wellDepth: record.wellDepth,
+                    aquiferType: record.aquiferType,
+                    agencyName: record.agencyName,
+                    currentLevel: record.level,
+                    lastUpdated: record.dataTime,
+                    source: 'DWLR'
+                });
+            }
+        }
+
+        return Array.from(stationMap.values());
+    }
+
+    generateSimplePredictions(readings, horizon) {
+        const levels = readings.slice(0, 30).map(r => r.level).reverse();
+
+        if (levels.length < 2) return [];
+
+        // Simple linear trend
+        const avgChange = (levels[levels.length - 1] - levels[0]) / levels.length;
+        const lastLevel = levels[levels.length - 1];
+        const lastDate = new Date(readings[0].timestamp);
+
+        const predictions = [];
+
+        for (let i = 1; i <= horizon; i++) {
+            const date = new Date(lastDate);
+            date.setDate(date.getDate() + i);
+
+            const predicted = lastLevel + (avgChange * i);
+            const uncertainty = Math.abs(avgChange) * i * 0.5;
+
+            predictions.push({
+                stationCode: readings[0].stationCode,
+                date: date.toISOString().split('T')[0],
+                predictedLevel: Math.round(predicted * 100) / 100,
+                confidenceLow: Math.round((predicted - uncertainty) * 100) / 100,
+                confidenceHigh: Math.round((predicted + uncertainty) * 100) / 100,
+                keyFactors: ['Historical trend', 'Seasonal pattern'],
+                modelVersion: 'simple-linear-v1'
+            });
+        }
+
+        return predictions;
+    }
+
+    calculateTrend(stations) {
+        // Simplified trend calculation
+        const recentLevels = stations
+            .filter(s => s.currentLevel)
+            .map(s => s.currentLevel);
+
+        if (recentLevels.length < 2) return 'STABLE';
+
+        const avg = recentLevels.reduce((a, b) => a + b, 0) / recentLevels.length;
+
+        if (avg < -15) return 'DECLINING';
+        if (avg < -10) return 'SLIGHTLY_DECLINING';
+        if (avg > -5) return 'IMPROVING';
+        return 'STABLE';
+    }
+}
