@@ -2,19 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'firebase_options.dart';
 import 'app/app.dart';
 import 'core/constants/app_constants.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   
+  // Initialize Firebase
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+  
   // Initialize Hive for offline storage
   await Hive.initFlutter();
   await Hive.openBox(AppConstants.cacheBoxName);
   await Hive.openBox(AppConstants.settingsBoxName);
-  
-  // TODO: Initialize Firebase when google-services.json is added
-  // await Firebase.initializeApp();
   
   runApp(
     const ProviderScope(
@@ -22,6 +26,7 @@ void main() async {
     ),
   );
 }
+
 
 class SubterraApp extends ConsumerWidget {
   const SubterraApp({super.key});
