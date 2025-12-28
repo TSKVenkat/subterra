@@ -1,0 +1,69 @@
+# Dependencies
+node_modules/
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Environment files
+.env
+.env.local
+.env.*.local
+*.env
+
+# Firebase
+google-services.json
+GoogleService-Info.plist
+firebase_options.dart
+**/firebase_options.dart
+
+# IDE
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+.project
+.settings/
+.classpath
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Flutter/Dart
+*.dart.js
+*.info.json
+*.js.deps
+*.js.map
+*.g.dart
+*.freezed.dart
+
+# Build outputs
+/build/
+/android/app/debug/
+/android/app/release/
+/ios/Pods/
+/web/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+venv/
+.venv/
+
+# Redis dump
+dump.rdb
+
+# Test coverage
+coverage/
+.coverage
+htmlcov/
