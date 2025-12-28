@@ -1,0 +1,80 @@
+/// App-wide constants
+class AppConstants {
+  // API endpoints
+  static const String backendUrl = 'http://localhost:5000';
+  static const String graphqlEndpoint = '$backendUrl/graphql';
+  static const String mlInferenceUrl = 'http://localhost:8000';
+  
+  // Cache settings
+  static const String cacheBoxName = 'subterra_cache';
+  static const String settingsBoxName = 'subterra_settings';
+  static const int cacheExpiryDays = 30;
+  
+  // Map settings
+  static const double defaultLatitude = 20.5937;  // India center
+  static const double defaultLongitude = 78.9629;
+  static const double defaultZoom = 5.0;
+  
+  // Water level thresholds (meters below ground level)
+  static const double criticalLevel = -15.0;
+  static const double warningLevel = -10.0;
+  static const double safeLevel = -5.0;
+  
+  // Sync intervals
+  static const Duration dataSyncInterval = Duration(hours: 6);
+  static const Duration alertCheckInterval = Duration(hours: 1);
+  
+  // Supported languages
+  static const List<String> supportedLanguages = [
+    'en', 'hi', 'ta', 'te', 'kn', 'ml', 'bn', 'gu', 'mr', 'pa', 'or'
+  ];
+  
+  // Language names
+  static const Map<String, String> languageNames = {
+    'en': 'English',
+    'hi': 'हिन्दी',
+    'ta': 'தமிழ்',
+    'te': 'తెలుగు',
+    'kn': 'ಕನ್ನಡ',
+    'ml': 'മലയാളം',
+    'bn': 'বাংলা',
+    'gu': 'ગુજરાતી',
+    'mr': 'मराठी',
+    'pa': 'ਪੰਜਾਬੀ',
+    'or': 'ଓଡ଼ିଆ',
+  };
+}
+
+/// Water level status
+enum WaterLevelStatus {
+  critical,
+  warning,
+  normal,
+  good,
+  unknown;
+  
+  static WaterLevelStatus fromLevel(double? level) {
+    if (level == null) return WaterLevelStatus.unknown;
+    if (level < AppConstants.criticalLevel) return WaterLevelStatus.critical;
+    if (level < AppConstants.warningLevel) return WaterLevelStatus.warning;
+    if (level < AppConstants.safeLevel) return WaterLevelStatus.normal;
+    return WaterLevelStatus.good;
+  }
+}
+
+/// User roles
+enum UserRole {
+  guest,
+  user,
+  officer,
+  admin;
+  
+  static UserRole fromString(String? role) {
+    switch (role?.toLowerCase()) {
+      case 'admin': return UserRole.admin;
+      case 'officer': return UserRole.officer;
+      case 'user': return UserRole.user;
+      default: return UserRole.guest;
+    }
+  }
+}
