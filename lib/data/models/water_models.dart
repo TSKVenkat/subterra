@@ -10,6 +10,7 @@ class Station {
   final String district;
   final String? wellType;
   final double? wellDepth;
+  final String? aquiferType;
   final double? currentLevel;
   final DateTime? lastUpdated;
   final String source;
@@ -23,6 +24,7 @@ class Station {
     required this.district,
     this.wellType,
     this.wellDepth,
+    this.aquiferType,
     this.currentLevel,
     this.lastUpdated,
     required this.source,
@@ -42,6 +44,7 @@ class Station {
       district: json['district'] as String,
       wellType: json['wellType'] as String?,
       wellDepth: (json['wellDepth'] as num?)?.toDouble(),
+      aquiferType: json['aquiferType'] as String?,
       currentLevel: (json['currentLevel'] as num?)?.toDouble(),
       lastUpdated: json['lastUpdated'] != null 
           ? DateTime.tryParse(json['lastUpdated'] as String)

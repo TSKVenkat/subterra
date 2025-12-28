@@ -21,9 +21,14 @@ export class WaterController {
 
         const db = getFirestore();
         if (!db) {
-            // Fallback: fetch directly from WRIS
-            const data = await wrisService.fetchData('groundwater', state || 'PUNJAB', district || 'ALL', 7);
-            return this.extractUniqueStations(data);
+            // Fallback: fetch directly from NWIC API (all stations)
+            const data = await wrisService.fetchData('groundwater', state || '', district || '', 7);
+            const stations = this.extractUniqueStations(data);
+            // Cache the result
+            if (stations.length > 0) {
+                await cacheSet(cacheKey, stations, 3600);
+            }
+            return stations;
         }
 
         let query = db.collection('stations');

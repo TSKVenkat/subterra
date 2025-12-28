@@ -5,6 +5,8 @@ import 'package:latlong2/latlong.dart';
 import 'package:flutter_map_marker_cluster/flutter_map_marker_cluster.dart';
 import '../../core/theme/app_themes.dart';
 import '../../core/constants/app_constants.dart';
+import '../../data/providers/water_providers.dart';
+import '../../data/models/water_models.dart';
 
 class MapScreen extends ConsumerStatefulWidget {
   const MapScreen({super.key});
@@ -15,25 +17,15 @@ class MapScreen extends ConsumerStatefulWidget {
 
 class _MapScreenState extends ConsumerState<MapScreen> {
   final MapController _mapController = MapController();
-  String? selectedStation;
-  
-  // Sample station data - will be replaced with real API data
-  final List<Map<String, dynamic>> _stations = [
-    {'code': 'PB001', 'name': 'Ludhiana DWLR', 'lat': 30.9010, 'lng': 75.8573, 'level': -12.5, 'status': 'critical'},
-    {'code': 'PB002', 'name': 'Amritsar DWLR', 'lat': 31.6340, 'lng': 74.8723, 'level': -8.2, 'status': 'warning'},
-    {'code': 'PB003', 'name': 'Patiala DWLR', 'lat': 30.3398, 'lng': 76.3869, 'level': -5.1, 'status': 'normal'},
-    {'code': 'HR001', 'name': 'Karnal DWLR', 'lat': 29.6857, 'lng': 76.9905, 'level': -9.8, 'status': 'warning'},
-    {'code': 'RJ001', 'name': 'Jaipur DWLR', 'lat': 26.9124, 'lng': 75.7873, 'level': -15.3, 'status': 'critical'},
-    {'code': 'RJ002', 'name': 'Jodhpur DWLR', 'lat': 26.2389, 'lng': 73.0243, 'level': -18.7, 'status': 'critical'},
-    {'code': 'UP001', 'name': 'Lucknow DWLR', 'lat': 26.8467, 'lng': 80.9462, 'level': -6.4, 'status': 'normal'},
-    {'code': 'MH001', 'name': 'Pune DWLR', 'lat': 18.5204, 'lng': 73.8567, 'level': -4.2, 'status': 'good'},
-    {'code': 'GJ001', 'name': 'Ahmedabad DWLR', 'lat': 23.0225, 'lng': 72.5714, 'level': -11.3, 'status': 'warning'},
-    {'code': 'KA001', 'name': 'Bengaluru DWLR', 'lat': 12.9716, 'lng': 77.5946, 'level': -7.8, 'status': 'normal'},
-  ];
+  String? selectedStationCode;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final selectedState = ref.watch(selectedStateProvider);
+    
+    // Fetch real stations from API
+    final stationsAsync = ref.watch(stationsProvider(StationsQuery(state: selectedState)));
     
     return Scaffold(
       appBar: AppBar(
@@ -54,70 +46,26 @@ class _MapScreenState extends ConsumerState<MapScreen> {
           ),
         ],
       ),
-      body: Stack(
-        children: [
-          FlutterMap(
-            mapController: _mapController,
-            options: MapOptions(
-              initialCenter: LatLng(
-                AppConstants.defaultLatitude,
-                AppConstants.defaultLongitude,
-              ),
-              initialZoom: AppConstants.defaultZoom,
-              minZoom: 4,
-              maxZoom: 18,
-            ),
+      body: stationsAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, stack) => Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // OpenStreetMap tiles
-              TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'com.subterra.app',
-              ),
-              
-              // Station markers with clustering
-              MarkerClusterLayerWidget(
-                options: MarkerClusterLayerOptions(
-                  maxClusterRadius: 80,
-                  size: const Size(40, 40),
-                  markers: _buildMarkers(),
-                  builder: (context, markers) {
-                    return Container(
-                      decoration: BoxDecoration(
-                        color: AppColors.primary,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Center(
-                        child: Text(
-                          '${markers.length}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
+              const Icon(Icons.error_outline, size: 48, color: AppColors.critical),
+              const SizedBox(height: 16),
+              Text('Failed to load stations', style: theme.textTheme.titleMedium),
+              const SizedBox(height: 8),
+              Text(error.toString(), style: theme.textTheme.bodySmall),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: () => ref.refresh(stationsProvider(StationsQuery(state: selectedState))),
+                child: const Text('Retry'),
               ),
             ],
           ),
-          
-          // Legend
-          Positioned(
-            bottom: 16,
-            left: 16,
-            child: _buildLegend(theme),
-          ),
-          
-          // Selected station card
-          if (selectedStation != null)
-            Positioned(
-              bottom: 100,
-              left: 16,
-              right: 16,
-              child: _buildStationCard(theme),
-            ),
-        ],
+        ),
+        data: (stations) => _buildMap(stations, theme),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () {
@@ -129,18 +77,104 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     );
   }
 
-  List<Marker> _buildMarkers() {
-    return _stations.map((station) {
-      final color = _getStatusColor(station['status']);
+  Widget _buildMap(List<Station> stations, ThemeData theme) {
+    return Stack(
+      children: [
+        FlutterMap(
+          mapController: _mapController,
+          options: MapOptions(
+            initialCenter: LatLng(
+              AppConstants.defaultLatitude,
+              AppConstants.defaultLongitude,
+            ),
+            initialZoom: AppConstants.defaultZoom,
+            minZoom: 4,
+            maxZoom: 18,
+          ),
+          children: [
+            // OpenStreetMap tiles
+            TileLayer(
+              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+              userAgentPackageName: 'com.subterra.app',
+            ),
+            
+            // Station markers with clustering
+            MarkerClusterLayerWidget(
+              options: MarkerClusterLayerOptions(
+                maxClusterRadius: 80,
+                size: const Size(40, 40),
+                markers: _buildMarkers(stations),
+                builder: (context, markers) {
+                  return Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.primary,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Center(
+                      child: Text(
+                        '${markers.length}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+        
+        // Legend
+        Positioned(
+          bottom: 16,
+          left: 16,
+          child: _buildLegend(theme),
+        ),
+        
+        // Station count indicator
+        Positioned(
+          top: 16,
+          right: 16,
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Text(
+                '${stations.length} stations',
+                style: theme.textTheme.labelMedium,
+              ),
+            ),
+          ),
+        ),
+        
+        // Selected station card
+        if (selectedStationCode != null)
+          Positioned(
+            bottom: 100,
+            left: 16,
+            right: 16,
+            child: _buildStationCard(
+              stations.firstWhere((s) => s.code == selectedStationCode),
+              theme,
+            ),
+          ),
+      ],
+    );
+  }
+
+  List<Marker> _buildMarkers(List<Station> stations) {
+    return stations.where((s) => s.location.latitude != 0 && s.location.longitude != 0).map((station) {
+      final color = _getStatusColor(station.currentLevel);
       
       return Marker(
-        point: LatLng(station['lat'], station['lng']),
+        point: LatLng(station.location.latitude, station.location.longitude),
         width: 40,
         height: 40,
         child: GestureDetector(
           onTap: () {
             setState(() {
-              selectedStation = station['code'];
+              selectedStationCode = station.code;
             });
           },
           child: Container(
@@ -192,9 +226,8 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     );
   }
 
-  Widget _buildStationCard(ThemeData theme) {
-    final station = _stations.firstWhere((s) => s['code'] == selectedStation);
-    final color = _getStatusColor(station['status']);
+  Widget _buildStationCard(Station station, ThemeData theme) {
+    final color = _getStatusColor(station.currentLevel);
     
     return Card(
       child: Padding(
@@ -219,13 +252,13 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        station['name'],
+                        station.name,
                         style: theme.textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                       Text(
-                        'Code: ${station['code']}',
+                        '${station.state} • ${station.district}',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: AppColors.textSecondary,
                         ),
@@ -237,7 +270,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                   icon: const Icon(Icons.close),
                   onPressed: () {
                     setState(() {
-                      selectedStation = null;
+                      selectedStationCode = null;
                     });
                   },
                 ),
@@ -248,16 +281,16 @@ class _MapScreenState extends ConsumerState<MapScreen> {
               children: [
                 Expanded(
                   child: _InfoChip(
-                    label: 'Level',
-                    value: '${station['level']}m',
+                    label: 'Well Type',
+                    value: station.wellType ?? 'N/A',
                     color: color,
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: _InfoChip(
-                    label: 'Status',
-                    value: station['status'].toString().toUpperCase(),
+                    label: 'Depth',
+                    value: station.wellDepth != null ? '${station.wellDepth}m' : 'N/A',
                     color: color,
                   ),
                 ),
@@ -293,14 +326,12 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     );
   }
 
-  Color _getStatusColor(String status) {
-    switch (status) {
-      case 'critical': return AppColors.critical;
-      case 'warning': return AppColors.warning;
-      case 'normal': return AppColors.safe;
-      case 'good': return AppColors.good;
-      default: return AppColors.primary;
-    }
+  Color _getStatusColor(double? level) {
+    if (level == null) return AppColors.primary;
+    if (level < -15) return AppColors.critical;
+    if (level < -10) return AppColors.warning;
+    if (level < -5) return AppColors.safe;
+    return AppColors.good;
   }
 
   void _showFilterSheet() {

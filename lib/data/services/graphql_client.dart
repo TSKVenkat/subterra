@@ -1,6 +1,12 @@
 import 'package:graphql_flutter/graphql_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../core/constants/app_constants.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+import '../../core/constants/app_constants.dart';
+
+/// Initialize GraphQL Hive store - must be called after Hive.initFlutter()
+Future<void> initGraphQLHive() async {
+  await initHiveForFlutter();
+}
 
 /// GraphQL client provider
 final graphqlClientProvider = Provider<GraphQLClient>((ref) {
