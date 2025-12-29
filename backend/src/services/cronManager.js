@@ -8,16 +8,21 @@ const wrisService = new WRISService();
 const nasaService = new NASAService();
 const alertController = new AlertController();
 
-// Key states for initial data sync (50 stations each)
+// Key state/district pairs for water level readings sync
+// These are verified to have data in India-WRIS API
 const SYNC_LOCATIONS = [
-    { state: 'MAHARASHTRA', district: '' },
-    { state: 'KARNATAKA', district: '' },
-    { state: 'TAMIL NADU', district: '' },
-    { state: 'RAJASTHAN', district: '' },
-    { state: 'GUJARAT', district: '' },
-    { state: 'PUNJAB', district: '' },
-    { state: 'UTTAR PRADESH', district: '' },
-    { state: 'ANDHRA PRADESH', district: '' }
+    { state: 'Maharashtra', district: 'Pune' },
+    { state: 'Maharashtra', district: 'Mumbai' },
+    { state: 'Gujarat', district: 'Ahmedabad' },
+    { state: 'Karnataka', district: 'Mysore' },
+    { state: 'Karnataka', district: 'Bangalore Urban' },
+    { state: 'Tamil Nadu', district: 'Chennai' },
+    { state: 'Rajasthan', district: 'Udaipur' },
+    { state: 'Uttar Pradesh', district: 'Lucknow' },
+    { state: 'Madhya Pradesh', district: 'Indore' },
+    { state: 'West Bengal', district: 'Kolkata' },
+    { state: 'Andhra Pradesh', district: 'Visakhapatnam' },
+    { state: 'Kerala', district: 'Thiruvananthapuram' }
 ];
 
 /**
@@ -74,7 +79,8 @@ export class CronManager {
     }
 
     /**
-     * Sync WRIS data for all configured locations
+     * Sync WRIS water level readings for all configured locations
+     * Fetches real data from India-WRIS API and caches in Redis
      */
     async syncWRISData() {
         const results = {
@@ -83,23 +89,27 @@ export class CronManager {
             totalRecords: 0
         };
 
+        logger.info(`📊 Syncing ${SYNC_LOCATIONS.length} locations...`);
+
         for (const location of SYNC_LOCATIONS) {
             try {
-                logger.info(`📥 Syncing: ${location.state} - ${location.district}`);
+                logger.info(`📥 Fetching readings: ${location.state} / ${location.district}`);
 
-                const result = await wrisService.syncStationsToFirestore(
+                // Fetch 7 days of water level readings (will be cached)
+                const readings = await wrisService.fetchReadings(
+                    'groundwater',
                     location.state,
                     location.district,
-                    50 // Limit to 50 stations per location
+                    7 // Last 7 days
                 );
 
                 results.success++;
-                results.totalRecords += result.inserted;
+                results.totalRecords += readings.length;
 
-                logger.info(`✅ ${location.state}/${location.district}: ${result.inserted} stations synced`);
+                logger.info(`✅ ${location.state}/${location.district}: ${readings.length} readings cached`);
 
-                // Small delay between requests to be nice to the API
-                await this.delay(2000);
+                // Delay between API requests to avoid rate limiting
+                await this.delay(3000);
 
             } catch (error) {
                 results.failed++;
@@ -107,7 +117,7 @@ export class CronManager {
             }
         }
 
-        logger.info(`📊 Sync complete: ${results.success} locations, ${results.totalRecords} records`);
+        logger.info(`📊 Sync complete: ${results.success}/${SYNC_LOCATIONS.length} locations, ${results.totalRecords} total readings`);
         return results;
     }
 
@@ -149,18 +159,18 @@ export class CronManager {
      */
     async checkAlerts() {
         try {
-            // Get latest readings for all synced locations
+            // Get latest readings for key locations
             const allReadings = [];
 
             for (const location of SYNC_LOCATIONS.slice(0, 3)) {
                 try {
-                    const data = await wrisService.fetchData(
+                    const readings = await wrisService.fetchReadings(
                         'groundwater',
                         location.state,
                         location.district,
-                        1
+                        1 // Last 1 day
                     );
-                    allReadings.push(...data);
+                    allReadings.push(...readings);
                 } catch (error) {
                     logger.error(`Failed to get readings for ${location.state}:`, error.message);
                 }

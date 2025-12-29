@@ -37,6 +37,7 @@ export const schema = buildSchema(`
   type WaterReading {
     id: ID!
     stationCode: String!
+    stationName: String
     level: Float!
     unit: String
     timestamp: String!

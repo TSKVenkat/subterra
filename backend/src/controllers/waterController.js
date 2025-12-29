@@ -104,7 +104,7 @@ export class WaterController {
     }
 
     /**
-     * Get readings for a station
+     * Get readings for a station - fetches REAL data from India-WRIS
      */
     async getReadings(stationCode, days = 30) {
         const cacheKey = `readings:${stationCode}:${days}`;
@@ -112,30 +112,26 @@ export class WaterController {
         const cached = await cacheGet(cacheKey);
         if (cached) return cached;
 
-        const db = getFirestore();
+        // Always fetch from India-WRIS API for real water level data
+        logger.info(`Fetching readings for station ${stationCode}, last ${days} days`);
 
-        if (!db) {
-            // Fetch from WRIS directly
-            const allData = await wrisService.fetchData('groundwater', '', '', days);
-            return allData.filter(r => r.stationCode === stationCode);
+        const allData = await wrisService.fetchReadings('groundwater', '', '', days);
+        const readings = allData
+            .filter(r => r.stationCode === stationCode)
+            .map(r => ({
+                id: `${r.stationCode}_${new Date(r.timestamp).getTime()}`,
+                stationCode: r.stationCode,
+                stationName: r.stationName,
+                level: r.level,
+                unit: r.unit || 'm',
+                timestamp: r.timestamp,
+                source: 'GROUNDWATER'
+            }));
+
+        if (readings.length > 0) {
+            await cacheSet(cacheKey, readings, 1800); // 30 min cache
         }
 
-        const cutoff = new Date();
-        cutoff.setDate(cutoff.getDate() - days);
-
-        const snapshot = await db.collection('waterReadings')
-            .where('stationCode', '==', stationCode)
-            .where('dataTime', '>=', cutoff.toISOString())
-            .orderBy('dataTime', 'desc')
-            .get();
-
-        const readings = snapshot.docs.map(doc => ({
-            id: doc.id,
-            ...doc.data(),
-            timestamp: doc.data().dataTime
-        }));
-
-        await cacheSet(cacheKey, readings, 1800); // 30 min cache
         return readings;
     }
 
@@ -143,14 +139,15 @@ export class WaterController {
      * Get latest readings for state/district
      */
     async getLatestReadings(state, district) {
-        const data = await wrisService.fetchData('groundwater', state, district || 'ALL', 1);
+        const data = await wrisService.fetchReadings('groundwater', state, district || '', 7);
         return data.map(r => ({
             id: r.stationCode,
             stationCode: r.stationCode,
+            stationName: r.stationName,
             level: r.level,
-            unit: r.unit,
-            timestamp: r.dataTime,
-            source: 'DWLR'
+            unit: r.unit || 'm',
+            timestamp: r.timestamp,
+            source: 'GROUNDWATER'
         }));
     }
 

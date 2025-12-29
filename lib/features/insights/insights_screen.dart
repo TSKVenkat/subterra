@@ -89,12 +89,16 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
           icon: const Icon(Icons.keyboard_arrow_down),
           items: const [
             DropdownMenuItem(value: 'ALL', child: Text('All States')),
-            DropdownMenuItem(value: 'Nagaland', child: Text('Nagaland')),
-            DropdownMenuItem(value: 'PUNJAB', child: Text('Punjab')),
-            DropdownMenuItem(value: 'HARYANA', child: Text('Haryana')),
-            DropdownMenuItem(value: 'RAJASTHAN', child: Text('Rajasthan')),
-            DropdownMenuItem(value: 'MAHARASHTRA', child: Text('Maharashtra')),
-            DropdownMenuItem(value: 'KARNATAKA', child: Text('Karnataka')),
+            DropdownMenuItem(value: 'Maharashtra', child: Text('Maharashtra')),
+            DropdownMenuItem(value: 'Gujarat', child: Text('Gujarat')),
+            DropdownMenuItem(value: 'Karnataka', child: Text('Karnataka')),
+            DropdownMenuItem(value: 'Tamil Nadu', child: Text('Tamil Nadu')),
+            DropdownMenuItem(value: 'Rajasthan', child: Text('Rajasthan')),
+            DropdownMenuItem(value: 'Uttar Pradesh', child: Text('Uttar Pradesh')),
+            DropdownMenuItem(value: 'Madhya Pradesh', child: Text('Madhya Pradesh')),
+            DropdownMenuItem(value: 'West Bengal', child: Text('West Bengal')),
+            DropdownMenuItem(value: 'Andhra Pradesh', child: Text('Andhra Pradesh')),
+            DropdownMenuItem(value: 'Kerala', child: Text('Kerala')),
           ],
           onChanged: (value) {
             if (value != null) {

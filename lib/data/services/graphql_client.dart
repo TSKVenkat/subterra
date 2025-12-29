@@ -57,6 +57,20 @@ class GraphQLQueries {
     }
   ''';
 
+  static const String getLatestReadings = '''
+    query GetLatestReadings(\$state: String!, \$district: String) {
+      latestReadings(state: \$state, district: \$district) {
+        id
+        stationCode
+        stationName
+        level
+        unit
+        timestamp
+        source
+      }
+    }
+  ''';
+
   static const String getPredictions = '''
     query GetPredictions(\$stationCode: String!, \$horizon: Int) {
       predictions(stationCode: \$stationCode, horizon: \$horizon) {

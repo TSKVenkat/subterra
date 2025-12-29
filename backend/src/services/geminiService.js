@@ -1,7 +1,6 @@
 import axios from 'axios';
 import { logger } from '../utils/logger.js';
 
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent';
 
 /**
@@ -17,11 +16,15 @@ export class GeminiService {
         });
     }
 
+    get apiKey() {
+        return process.env.GEMINI_API_KEY;
+    }
+
     /**
      * Generate water management insight for a state
      */
     async generateInsight(stateCode, stateData, language = 'en') {
-        if (!GEMINI_API_KEY) {
+        if (!this.apiKey) {
             logger.warn('Gemini API key not configured - using fallback');
             return this.generateFallbackInsight(stateCode, stateData, language);
         }
@@ -30,7 +33,7 @@ export class GeminiService {
             const prompt = this.buildInsightPrompt(stateCode, stateData, language);
 
             const response = await this.axiosInstance.post(
-                `${GEMINI_URL}?key=${GEMINI_API_KEY}`,
+                `${GEMINI_URL}?key=${this.apiKey}`,
                 {
                     contents: [{ parts: [{ text: prompt }] }],
                     generationConfig: {
@@ -107,13 +110,13 @@ Focus on practical, implementable solutions.
     }
 
     async callGemini(prompt, stateCode, language) {
-        if (!GEMINI_API_KEY) {
+        if (!this.apiKey) {
             return this.generateFallbackInsight(stateCode, {}, language);
         }
 
         try {
             const response = await this.axiosInstance.post(
-                `${GEMINI_URL}?key=${GEMINI_API_KEY}`,
+                `${GEMINI_URL}?key=${this.apiKey}`,
                 {
                     contents: [{ parts: [{ text: prompt }] }],
                     generationConfig: {
