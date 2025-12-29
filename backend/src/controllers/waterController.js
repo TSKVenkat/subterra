@@ -27,12 +27,10 @@ export class WaterController {
         logger.debug(`Firestore available: ${!!db}`);
 
         if (!db) {
-            // Fallback: fetch directly from NWIC API (all stations)
+            // Fallback: fetch directly from NWIC API
             logger.info('Fetching from NWIC API directly (no Firestore)');
-            const data = await wrisService.fetchData('groundwater', state || '', district || '', 7);
-            const stations = this.extractUniqueStations(data);
-            logger.info(`Extracted ${stations.length} unique stations from NWIC`);
-            // Cache the result
+            const stations = await wrisService.fetchStations(state || '', district || '', limit);
+            logger.info(`Fetched ${stations.length} stations from NWIC`);
             if (stations.length > 0) {
                 await cacheSet(cacheKey, stations, 3600);
             }

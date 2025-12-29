@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/legacy.dart'; // For StateProvider in Riverpod 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import '../models/water_models.dart';
 import '../repositories/water_repository.dart';
+import '../services/location_service.dart';
 
 /// Selected state provider - empty means all states
 final selectedStateProvider = StateProvider<String>((ref) => '');
@@ -25,6 +26,29 @@ final isOnlineProvider = Provider<bool>((ref) {
     loading: () => true,
     error: (_, __) => false,
   );
+});
+
+/// Nearby stations based on user location (offline-first)
+final nearbyStationsProvider = FutureProvider<List<Station>>((ref) async {
+  final location = ref.watch(locationProvider);
+  final repository = ref.watch(waterRepositoryProvider);
+  final isOnline = ref.watch(isOnlineProvider);
+  
+  // Try to get cached stations first (offline-first)
+  final cached = await repository.getCachedStations();
+  
+  // If offline and have cache, return cached
+  if (!isOnline && cached.isNotEmpty) {
+    return cached;
+  }
+  
+  // If we have location, fetch nearby
+  if (location.stateName != null) {
+    return repository.getStations(state: location.stateName, limit: 50);
+  }
+  
+  // Default: fetch without location filter
+  return repository.getStations(limit: 50);
 });
 
 /// Stations provider

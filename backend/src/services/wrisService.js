@@ -4,22 +4,20 @@ import { cacheGet, cacheSet } from '../config/redis.js';
 import { getFirestore } from '../config/firebase.js';
 
 /**
- * NWIC Groundwater Service
+ * NWIC Groundwater Service - Simplified for Location-Based Fetching
  * 
  * Uses NWIC (National Water Informatics Centre) ArcGIS MapServer
  * Public API - No authentication required
  * 
- * NATIONWIDE ENDPOINT: https://gis.nwic.in/server/rest/services/NWIC/Groundwater_Stations/MapServer/0
- * Contains 82,473+ stations across all Indian states
+ * Fetches stations NEAR the user's location (not all 82k!)
  */
 
-// Layer 0 = Groundwater_Station (82,473 stations nationwide)
 const NWIC_STATIONS_URL = 'https://gis.nwic.in/server/rest/services/NWIC/Groundwater_Stations/MapServer/0/query';
 
 export class WRISService {
     constructor() {
         this.axiosInstance = axios.create({
-            timeout: 120000, // 2 min timeout for large fetches
+            timeout: 30000,
             headers: {
                 'Accept': 'application/json'
             }
@@ -27,217 +25,187 @@ export class WRISService {
     }
 
     /**
-     * Fetch all groundwater stations from NWIC MapServer
-     * @param {string} source - Data source type
-     * @param {string} state - Optional state filter
+     * Fetch stations by state/district (limited, sensible amounts)
+     * @param {string} state - State name to filter
      * @param {string} district - Optional district filter
-     * @param {number} days - Not used, kept for compatibility
+     * @param {number} limit - Max stations to fetch (default 100)
      */
-    async fetchData(source = 'groundwater', state = '', district = '', days = 30) {
-        const cacheKey = `nwic:stations:${state}:${district}`;
+    async fetchStations(state = '', district = '', limit = 100) {
+        const cacheKey = `stations:${state || 'all'}:${district || 'all'}:${limit}`;
 
-        // Check cache first
         const cached = await cacheGet(cacheKey);
         if (cached) {
-            logger.debug(`Cache hit for ${cacheKey}: ${Array.isArray(cached) ? cached.length : 0} stations`);
+            logger.debug(`Cache hit: ${cacheKey}`);
             return cached;
         }
 
         try {
-            // Build where clause
             let whereClause = '1=1';
-            if (state && state !== 'ALL' && state !== '') {
+            if (state && state !== 'ALL') {
                 whereClause = `UPPER(state_name) LIKE '%${state.toUpperCase()}%'`;
-                if (district && district !== 'ALL' && district !== '') {
+                if (district && district !== 'ALL') {
                     whereClause += ` AND UPPER(district_name) LIKE '%${district.toUpperCase()}%'`;
                 }
             }
 
-            logger.info(`Fetching groundwater stations from NWIC: ${whereClause}`);
+            logger.info(`Fetching stations: ${whereClause} (limit: ${limit})`);
 
-            let allData = [];
-            let offset = 0;
-            const batchSize = 5000; // Fetch 5000 at a time
-            let hasMore = true;
+            const params = {
+                where: whereClause,
+                outFields: 'station_id,station_code,station_name,station_type,lat,long,agency_name,state_name,district_name,block_name,basin_name,telemetry',
+                f: 'json',
+                returnGeometry: false,
+                resultRecordCount: limit,
+                outSR: 4326
+            };
 
-            while (hasMore) {
-                const params = {
-                    where: whereClause,
-                    outFields: 'station_id,station_code,station_name,station_type,lat,long,agency_name,state_name,state_code,district_name,district_code,block_name,basin_name,sub_basin_name,telemetry',
-                    f: 'json',
-                    returnGeometry: false, // We already have lat/long
-                    resultOffset: offset,
-                    resultRecordCount: batchSize,
-                    outSR: 4326 // WGS84
-                };
+            const response = await this.axiosInstance.get(NWIC_STATIONS_URL, { params });
 
-                const response = await this.axiosInstance.get(NWIC_STATIONS_URL, { params });
-
-                if (response.data.error) {
-                    logger.error('NWIC API error:', response.data.error);
-                    throw new Error(response.data.error.message || 'NWIC API request failed');
-                }
-
-                const features = response.data.features || [];
-                const records = features.map(f => this.normalizeStationRecord(f.attributes));
-                allData.push(...records);
-
-                logger.info(`Fetched ${records.length} stations (offset: ${offset}, total: ${allData.length})`);
-
-                if (records.length < batchSize) {
-                    hasMore = false;
-                } else {
-                    offset += batchSize;
-                    // Safety limit: max 100,000 records
-                    if (offset >= 100000) {
-                        logger.warn('Reached safety limit of 100,000 records');
-                        hasMore = false;
-                    }
-                }
+            if (response.data.error) {
+                throw new Error(response.data.error.message);
             }
 
-            logger.info(`Total fetched: ${allData.length} groundwater stations from NWIC`);
+            const stations = (response.data.features || []).map(f => this.normalizeStation(f.attributes));
 
-            // Cache for 6 hours (station data doesn't change frequently)
-            if (allData.length > 0) {
-                await cacheSet(cacheKey, allData, 21600);
-            }
+            logger.info(`Fetched ${stations.length} stations`);
 
-            return allData;
+            // Cache for 1 hour
+            await cacheSet(cacheKey, stations, 3600);
+            return stations;
         } catch (error) {
-            logger.error('NWIC API error:', error.message);
-            throw error;
+            logger.error('Fetch stations error:', error.message);
+            return [];
         }
     }
 
     /**
-     * Normalize NWIC station record to our schema
+     * Fetch stations near a location (lat/lng)
+     * @param {number} lat - Latitude
+     * @param {number} lng - Longitude  
+     * @param {number} radiusKm - Search radius in km (default 50)
+     * @param {number} limit - Max results (default 20)
      */
-    normalizeStationRecord(attrs) {
+    async fetchNearbyStations(lat, lng, radiusKm = 50, limit = 20) {
+        const cacheKey = `nearby:${lat.toFixed(2)}:${lng.toFixed(2)}:${radiusKm}`;
+
+        const cached = await cacheGet(cacheKey);
+        if (cached) return cached;
+
+        try {
+            // Convert radius to degrees (approximate)
+            const radiusDeg = radiusKm / 111; // ~111km per degree
+
+            const whereClause = `lat >= ${lat - radiusDeg} AND lat <= ${lat + radiusDeg} AND long >= ${lng - radiusDeg} AND long <= ${lng + radiusDeg}`;
+
+            const params = {
+                where: whereClause,
+                outFields: 'station_id,station_code,station_name,lat,long,state_name,district_name,block_name,telemetry',
+                f: 'json',
+                returnGeometry: false,
+                resultRecordCount: limit,
+                outSR: 4326
+            };
+
+            const response = await this.axiosInstance.get(NWIC_STATIONS_URL, { params });
+            const stations = (response.data.features || []).map(f => this.normalizeStation(f.attributes));
+
+            // Sort by distance and take closest
+            stations.sort((a, b) => {
+                const distA = Math.sqrt(Math.pow(a.latitude - lat, 2) + Math.pow(a.longitude - lng, 2));
+                const distB = Math.sqrt(Math.pow(b.latitude - lat, 2) + Math.pow(b.longitude - lng, 2));
+                return distA - distB;
+            });
+
+            await cacheSet(cacheKey, stations, 1800); // 30 min cache
+            return stations.slice(0, limit);
+        } catch (error) {
+            logger.error('Nearby stations error:', error.message);
+            return [];
+        }
+    }
+
+    /**
+     * Normalize station record
+     */
+    normalizeStation(attrs) {
         return {
-            stationId: attrs.station_id || null,
-            stationCode: attrs.station_code || attrs.station_id,
+            id: String(attrs.station_id || attrs.station_code).replace(/\//g, '_'),
+            code: String(attrs.station_code || attrs.station_id).replace(/\//g, '_'),
             name: attrs.station_name || 'Unknown Station',
             stationType: attrs.station_type || 'GW',
             latitude: attrs.lat || 0,
             longitude: attrs.long || 0,
             state: attrs.state_name || 'Unknown',
-            stateCode: attrs.state_code || null,
             district: attrs.district_name || 'Unknown',
-            districtCode: attrs.district_code || null,
             block: attrs.block_name || null,
             basin: attrs.basin_name || null,
-            subBasin: attrs.sub_basin_name || null,
             agencyName: attrs.agency_name || 'CGWB',
             telemetry: attrs.telemetry === 1,
-            source: 'NWIC'
+            source: 'NWIC',
+            location: {
+                latitude: attrs.lat || 0,
+                longitude: attrs.long || 0
+            }
         };
     }
 
     /**
-     * Sync data to Firestore
+     * Sync a small batch of stations to Firestore (for user's area)
      */
-    async syncToFirestore(state = '', district = '') {
+    async syncStationsToFirestore(state, district, limit = 50) {
         const db = getFirestore();
-
-        // Fetch data from NWIC
-        const data = await this.fetchData('groundwater', state, district, 30);
-
-        if (!data || data.length === 0) {
-            logger.warn('No data to sync');
-            return { inserted: 0, updated: 0 };
-        }
-
         if (!db) {
-            logger.warn('Firestore not available - skipping store');
-            return { inserted: data.length, updated: 0 };
+            logger.warn('Firestore not available');
+            return { inserted: 0 };
         }
 
-        logger.info(`Syncing ${data.length} stations to Firestore...`);
+        const stations = await this.fetchStations(state, district, limit);
+        if (stations.length === 0) return { inserted: 0 };
 
-        let inserted = 0;
-        const batchLimit = 500; // Firestore batch limit
-        let currentBatch = db.batch();
-        let currentBatchCount = 0;
+        const batch = db.batch();
 
-        for (const station of data) {
-            const rawId = station.stationCode || station.stationId;
-            if (!rawId) continue;
-
-            // Sanitize document ID - Firestore doesn't allow slashes in doc IDs
-            const docId = String(rawId).replace(/\//g, '_').replace(/\\/g, '_');
-
-            const docRef = db.collection('stations').doc(docId);
-
-            currentBatch.set(docRef, {
-                code: docId,
-                name: station.name,
-                location: {
-                    latitude: station.latitude,
-                    longitude: station.longitude
-                },
-                latitude: station.latitude,
-                longitude: station.longitude,
-                state: station.state,
-                stateCode: station.stateCode,
-                district: station.district,
-                districtCode: station.districtCode,
-                block: station.block,
-                basin: station.basin,
-                subBasin: station.subBasin,
-                stationType: station.stationType,
-                agencyName: station.agencyName,
-                telemetry: station.telemetry,
-                source: 'NWIC',
+        for (const station of stations) {
+            const docRef = db.collection('stations').doc(station.id);
+            batch.set(docRef, {
+                ...station,
                 lastUpdated: new Date().toISOString()
             }, { merge: true });
-
-            inserted++;
-            currentBatchCount++;
-
-            // Commit batch every 500 docs and create new batch
-            if (currentBatchCount >= batchLimit) {
-                await currentBatch.commit();
-                logger.info(`Committed batch of ${currentBatchCount} stations (${inserted} total)`);
-                currentBatch = db.batch(); // Create NEW batch
-                currentBatchCount = 0;
-            }
         }
 
-        // Commit remaining
-        if (currentBatchCount > 0) {
-            await currentBatch.commit();
-            logger.info(`Committed final batch of ${currentBatchCount} stations`);
-        }
-
-        logger.info(`Stored ${inserted} stations in Firestore`);
-        return { inserted, updated: 0 };
+        await batch.commit();
+        logger.info(`Synced ${stations.length} stations to Firestore`);
+        return { inserted: stations.length };
     }
 
     /**
-     * Get unique states from fetched data
+     * Get list of available states
      */
-    async getUniqueStates() {
-        const cacheKey = 'nwic:unique:states';
+    async getAvailableStates() {
+        const cacheKey = 'available_states';
         const cached = await cacheGet(cacheKey);
         if (cached) return cached;
 
-        const params = {
-            where: '1=1',
-            outFields: 'state_name',
-            f: 'json',
-            returnDistinctValues: true,
-            returnGeometry: false
-        };
+        try {
+            const params = {
+                where: '1=1',
+                outFields: 'state_name',
+                f: 'json',
+                returnDistinctValues: true,
+                returnGeometry: false
+            };
 
-        const response = await this.axiosInstance.get(NWIC_STATIONS_URL, { params });
-        const states = (response.data.features || [])
-            .map(f => f.attributes.state_name)
-            .filter(Boolean)
-            .sort();
+            const response = await this.axiosInstance.get(NWIC_STATIONS_URL, { params });
+            const states = [...new Set((response.data.features || [])
+                .map(f => f.attributes.state_name)
+                .filter(Boolean))]
+                .sort();
 
-        await cacheSet(cacheKey, states, 86400); // Cache for 24 hours
-        return states;
+            await cacheSet(cacheKey, states, 86400); // 24h cache
+            return states;
+        } catch (error) {
+            logger.error('Get states error:', error.message);
+            return [];
+        }
     }
 }
 

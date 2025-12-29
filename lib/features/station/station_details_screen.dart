@@ -30,7 +30,7 @@ class StationDetailsScreen extends ConsumerWidget {
             onPressed: () {},
           ),
           IconButton(
-            icon: const Icon(Icons.notifications_add),
+            icon: const Icon(Icons.notification_add),
             onPressed: () => _showAlertDialog(context),
           ),
         ],

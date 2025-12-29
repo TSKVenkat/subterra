@@ -58,6 +58,18 @@ class WaterRepository {
     }
   }
 
+  /// Get cached stations (offline-first)
+  Future<List<Station>> getCachedStations() async {
+    final cacheKey = 'stations_all_all_50';
+    final cached = _cacheBox.get(cacheKey);
+    if (cached != null) {
+      return (cached as List)
+          .map((json) => Station.fromJson(Map<String, dynamic>.from(json)))
+          .toList();
+    }
+    return [];
+  }
+
   /// Get water readings for a station
   Future<List<WaterReading>> getReadings(String stationCode, {int days = 30}) async {
     final cacheKey = 'readings_${stationCode}_$days';

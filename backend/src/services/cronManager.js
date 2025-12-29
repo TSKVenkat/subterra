@@ -8,10 +8,16 @@ const wrisService = new WRISService();
 const nasaService = new NASAService();
 const alertController = new AlertController();
 
-// Fetch all stations without filtering - NWIC data is limited
-// We'll fetch all and let the client filter
+// Key states for initial data sync (50 stations each)
 const SYNC_LOCATIONS = [
-    { state: '', district: '' }  // Fetch ALL stations
+    { state: 'MAHARASHTRA', district: '' },
+    { state: 'KARNATAKA', district: '' },
+    { state: 'TAMIL NADU', district: '' },
+    { state: 'RAJASTHAN', district: '' },
+    { state: 'GUJARAT', district: '' },
+    { state: 'PUNJAB', district: '' },
+    { state: 'UTTAR PRADESH', district: '' },
+    { state: 'ANDHRA PRADESH', district: '' }
 ];
 
 /**
@@ -81,15 +87,16 @@ export class CronManager {
             try {
                 logger.info(`📥 Syncing: ${location.state} - ${location.district}`);
 
-                const result = await wrisService.syncToFirestore(
+                const result = await wrisService.syncStationsToFirestore(
                     location.state,
-                    location.district
+                    location.district,
+                    50 // Limit to 50 stations per location
                 );
 
                 results.success++;
-                results.totalRecords += result.inserted + result.updated;
+                results.totalRecords += result.inserted;
 
-                logger.info(`✅ ${location.state}/${location.district}: ${result.inserted} inserted, ${result.updated} updated`);
+                logger.info(`✅ ${location.state}/${location.district}: ${result.inserted} stations synced`);
 
                 // Small delay between requests to be nice to the API
                 await this.delay(2000);
