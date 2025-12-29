@@ -161,6 +161,7 @@ export const schema = buildSchema(`
     RESERVOIR
     MANUAL
     NASA
+    NWIC
   }
 
   enum AlertType {
