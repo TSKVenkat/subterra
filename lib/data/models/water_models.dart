@@ -71,7 +71,7 @@ class WaterReading {
     required this.level,
     this.unit,
     required this.timestamp,
-    required this.source,
+    this.source = 'GROUNDWATER',
   });
 
   factory WaterReading.fromJson(Map<String, dynamic> json) {
@@ -82,7 +82,7 @@ class WaterReading {
       level: (json['level'] as num).toDouble(),
       unit: json['unit'] as String?,
       timestamp: DateTime.parse(json['timestamp'] as String),
-      source: json['source'] as String,
+      source: (json['source'] as String?) ?? 'GROUNDWATER',
     );
   }
 }

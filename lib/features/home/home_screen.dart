@@ -14,15 +14,30 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
+  // Map states to their main districts for water data
+  static const stateDistrictMap = {
+    'Maharashtra': 'Pune',
+    'Gujarat': 'Ahmedabad',
+    'Karnataka': 'Bangalore Urban',
+    'Tamil Nadu': 'Chennai',
+    'Rajasthan': 'Udaipur',
+    'Uttar Pradesh': 'Lucknow',
+    'Madhya Pradesh': 'Indore',
+    'West Bengal': 'Kolkata',
+    'Andhra Pradesh': 'Visakhapatnam',
+    'Kerala': 'Thiruvananthapuram',
+  };
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final selectedState = ref.watch(selectedStateProvider);
     final stationsAsync = ref.watch(stationsProvider(StationsQuery(state: selectedState.isEmpty ? null : selectedState)));
     
-    // Use a default state for readings if none selected
+    // Use selected state or default to Maharashtra, get corresponding district
     final readingsState = selectedState.isEmpty ? 'Maharashtra' : selectedState;
-    final readingsAsync = ref.watch(latestReadingsProvider(LatestReadingsQuery(readingsState, district: 'Pune')));
+    final readingsDistrict = stateDistrictMap[readingsState] ?? '';
+    final readingsAsync = ref.watch(latestReadingsProvider(LatestReadingsQuery(readingsState, district: readingsDistrict)));
     
     return Scaffold(
       appBar: AppBar(
@@ -32,7 +47,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             icon: const Icon(Icons.refresh),
             onPressed: () {
               ref.invalidate(stationsProvider(StationsQuery(state: selectedState.isEmpty ? null : selectedState)));
-              ref.invalidate(latestReadingsProvider(LatestReadingsQuery(readingsState, district: 'Pune')));
+              ref.invalidate(latestReadingsProvider(LatestReadingsQuery(readingsState, district: readingsDistrict)));
             },
           ),
         ],
@@ -40,7 +55,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       body: RefreshIndicator(
         onRefresh: () async {
           ref.invalidate(stationsProvider(StationsQuery(state: selectedState.isEmpty ? null : selectedState)));
-          ref.invalidate(latestReadingsProvider(LatestReadingsQuery(readingsState, district: 'Pune')));
+          ref.invalidate(latestReadingsProvider(LatestReadingsQuery(readingsState, district: readingsDistrict)));
         },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -252,26 +267,48 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ? sortedReadings.sublist(sortedReadings.length - 20)
         : sortedReadings;
 
+    // Get unique station names
+    final stationNames = readings.map((r) => r.stationName ?? r.stationCode).toSet().take(3).join(', ');
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Water Level Trend',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Water Level Trend',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (chartData.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.safe.withOpacity(0.2),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      '${chartData.length} readings',
+                      style: TextStyle(fontSize: 12, color: AppColors.safe),
+                    ),
+                  ),
+              ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
             Text(
               chartData.isEmpty 
                   ? 'Select a state to view data'
-                  : '${chartData.length} readings over last 7 days',
+                  : 'Stations: $stationNames${readings.map((r) => r.stationName).toSet().length > 3 ? '...' : ''}',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: AppColors.textSecondary,
               ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
             const SizedBox(height: 16),
             SizedBox(
@@ -297,7 +334,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         gridData: FlGridData(
                           show: true,
                           drawVerticalLine: false,
-                          horizontalInterval: 2,
+                          horizontalInterval: 10,
                           getDrawingHorizontalLine: (value) => FlLine(
                             color: AppColors.textSecondary.withOpacity(0.2),
                             strokeWidth: 1,
@@ -308,14 +345,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             sideTitles: SideTitles(
                               showTitles: true,
                               reservedSize: 30,
-                              interval: (chartData.length / 4).ceil().toDouble(),
+                              interval: chartData.length > 5 ? (chartData.length / 5).ceil().toDouble() : 1,
                               getTitlesWidget: (value, meta) {
                                 final index = value.toInt();
-                                if (index < 0 || index >= chartData.length) return const Text('');
+                                if (index < 0 || index >= chartData.length) return const SizedBox.shrink();
+                                // Only show labels at intervals
+                                if (chartData.length > 5 && index % (chartData.length ~/ 5) != 0) {
+                                  return const SizedBox.shrink();
+                                }
                                 final date = chartData[index].timestamp;
-                                return Text(
-                                  '${date.day}/${date.month}',
-                                  style: const TextStyle(fontSize: 10),
+                                return Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Text(
+                                    '${date.day}/${date.month}\n${date.hour}:00',
+                                    style: const TextStyle(fontSize: 8),
+                                    textAlign: TextAlign.center,
+                                  ),
                                 );
                               },
                             ),
@@ -406,25 +451,43 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ...stations.take(5).map((station) => Card(
           margin: const EdgeInsets.only(bottom: 8),
           child: ListTile(
+            onTap: () {
+              Navigator.of(context).pushNamed('/station', arguments: station);
+            },
             leading: CircleAvatar(
               backgroundColor: AppColors.primary.withOpacity(0.1),
               child: const Icon(Icons.water_drop, color: AppColors.primary),
             ),
             title: Text(station.name),
             subtitle: Text('${station.state} • ${station.district}'),
-            trailing: Text(
-              station.wellType ?? 'N/A',
-              style: theme.textTheme.bodySmall,
+            trailing: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  station.currentLevel != null 
+                      ? '${station.currentLevel!.toStringAsFixed(1)}m' 
+                      : 'Tap to load',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: station.currentLevel != null ? AppColors.primary : AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                const Icon(Icons.chevron_right, size: 16, color: AppColors.textSecondary),
+              ],
             ),
           ),
         )),
         if (stations.length > 5)
           Center(
-            child: TextButton(
+            child: TextButton.icon(
               onPressed: () {
-                // Navigate to map to see all stations
+                // Navigate to map tab
+                DefaultTabController.of(context).animateTo(1);
               },
-              child: Text('View all ${stations.length} stations'),
+              icon: const Icon(Icons.map),
+              label: Text('View all ${stations.length} stations on map'),
             ),
           ),
       ],

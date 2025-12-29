@@ -66,7 +66,6 @@ class GraphQLQueries {
         level
         unit
         timestamp
-        source
       }
     }
   ''';
