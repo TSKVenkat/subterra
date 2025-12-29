@@ -124,11 +124,30 @@ export const resolvers = {
         return await alertController.unsubscribeFromSMS(phoneNumber);
     },
 
+    // Readings by source (groundwater, reservoir, river)
+    readingsBySource: async ({ state, district, source, days = 30 }) => {
+        try {
+            const readings = await wrisService.fetchReadings(source, state, district, days);
+            return readings.map(r => ({
+                id: `${r.stationCode || r.stationName}_${new Date(r.timestamp).getTime()}`,
+                stationCode: r.stationCode || r.stationName,
+                stationName: r.stationName,
+                level: r.level || r.dataValue || 0,
+                unit: r.unit || 'm',
+                timestamp: r.timestamp,
+                source: source.toUpperCase()
+            }));
+        } catch (error) {
+            logger.error(`Error fetching ${source} readings:`, error);
+            return [];
+        }
+    },
+
     // Data sync - stores to Firestore
-    syncWRISData: async ({ state, district, days = 30 }) => {
-        const result = await wrisService.fetchAndStoreToFirestore('groundwater', state, district, days);
+    syncWRISData: async ({ state, district, source = 'groundwater', days = 30 }) => {
+        const result = await wrisService.fetchAndStoreToFirestore(source, state, district, days);
         return {
-            source: 'WRIS',
+            source: source.toUpperCase(),
             inserted: result.inserted,
             updated: 0,
             errors: 0,

@@ -212,6 +212,7 @@ export const schema = buildSchema(`
     # Readings
     readings(stationCode: String!, days: Int): [WaterReading!]!
     latestReadings(state: String!, district: String): [WaterReading!]!
+    readingsBySource(state: String!, district: String, source: String!, days: Int): [WaterReading!]!
     
     # Predictions
     predictions(stationCode: String!, horizon: Int): [Prediction!]!
@@ -261,7 +262,7 @@ export const schema = buildSchema(`
     unsubscribeFromSMS(phoneNumber: String!): Boolean!
     
     # Data sync (admin only)
-    syncWRISData(state: String!, district: String!, days: Int): FetchResult!
+    syncWRISData(state: String!, district: String!, source: String, days: Int): FetchResult!
     syncNASAData(latitude: Float!, longitude: Float!, days: Int): FetchResult!
   }
 `);

@@ -80,7 +80,7 @@ export class CronManager {
 
     /**
      * Sync WRIS water level readings for all configured locations
-     * Fetches real data from India-WRIS API and stores to Firestore
+     * Fetches groundwater, reservoir, and river data from India-WRIS API
      */
     async syncWRISData() {
         const results = {
@@ -89,35 +89,39 @@ export class CronManager {
             totalRecords: 0
         };
 
-        logger.info(`📊 Syncing ${SYNC_LOCATIONS.length} locations to Firestore...`);
+        const sources = ['groundwater', 'reservoir', 'river'];
+
+        logger.info(`📊 Syncing ${SYNC_LOCATIONS.length} locations × ${sources.length} sources to Firestore...`);
 
         for (const location of SYNC_LOCATIONS) {
-            try {
-                logger.info(`📥 Fetching and storing: ${location.state} / ${location.district}`);
+            for (const source of sources) {
+                try {
+                    logger.info(`📥 Fetching ${source}: ${location.state} / ${location.district}`);
 
-                // Fetch and store to Firestore (7 days of data)
-                const result = await wrisService.fetchAndStoreToFirestore(
-                    'groundwater',
-                    location.state,
-                    location.district,
-                    7 // Last 7 days
-                );
+                    // Fetch and store to Firestore (7 days of data)
+                    const result = await wrisService.fetchAndStoreToFirestore(
+                        source,
+                        location.state,
+                        location.district,
+                        7
+                    );
 
-                results.success++;
-                results.totalRecords += result.inserted;
+                    results.success++;
+                    results.totalRecords += result.inserted;
 
-                logger.info(`✅ ${location.state}/${location.district}: ${result.inserted} readings stored`);
+                    logger.info(`✅ ${source} ${location.state}/${location.district}: ${result.inserted} stored`);
 
-                // Delay between API requests to avoid rate limiting
-                await this.delay(3000);
+                    // Delay between API requests to avoid rate limiting
+                    await this.delay(2000);
 
-            } catch (error) {
-                results.failed++;
-                logger.error(`❌ Failed: ${location.state}/${location.district} - ${error.message}`);
+                } catch (error) {
+                    results.failed++;
+                    logger.error(`❌ ${source} failed: ${location.state}/${location.district} - ${error.message}`);
+                }
             }
         }
 
-        logger.info(`📊 Sync complete: ${results.success}/${SYNC_LOCATIONS.length} locations, ${results.totalRecords} total readings stored to Firestore`);
+        logger.info(`📊 Sync complete: ${results.success} fetches, ${results.totalRecords} total readings stored`);
         return results;
     }
 
