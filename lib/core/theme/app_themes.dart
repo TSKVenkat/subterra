@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+
 
 class AppColors {
   // Primary - Ocean Blue (water theme)
@@ -49,13 +49,13 @@ class AppThemes {
         onSurface: AppColors.onSurface,
         onBackground: AppColors.onBackground,
       ),
-      textTheme: GoogleFonts.outfitTextTheme(),
-      appBarTheme: AppBarTheme(
+      // textTheme: GoogleFonts.outfitTextTheme(), // Disabled due to network error
+      appBarTheme: const AppBarTheme(
         elevation: 0,
         centerTitle: true,
         backgroundColor: AppColors.background,
         foregroundColor: AppColors.onBackground,
-        titleTextStyle: GoogleFonts.outfit(
+        titleTextStyle: TextStyle(
           fontSize: 20,
           fontWeight: FontWeight.w600,
           color: AppColors.onBackground,
@@ -93,7 +93,7 @@ class AppThemes {
         backgroundColor: AppColors.surface,
         indicatorColor: AppColors.primaryLight.withOpacity(0.2),
         labelTextStyle: MaterialStateProperty.all(
-          GoogleFonts.outfit(fontSize: 12, fontWeight: FontWeight.w500),
+          const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
         ),
       ),
     );
@@ -116,13 +116,13 @@ class AppThemes {
         onSurface: Colors.white,
         onBackground: Colors.white,
       ),
-      textTheme: GoogleFonts.outfitTextTheme(ThemeData.dark().textTheme),
-      appBarTheme: AppBarTheme(
+      // textTheme: GoogleFonts.outfitTextTheme(ThemeData.dark().textTheme), // Disabled due to network error
+      appBarTheme: const AppBarTheme(
         elevation: 0,
         centerTitle: true,
         backgroundColor: AppColors.darkBackground,
         foregroundColor: Colors.white,
-        titleTextStyle: GoogleFonts.outfit(
+        titleTextStyle: TextStyle(
           fontSize: 20,
           fontWeight: FontWeight.w600,
           color: Colors.white,
@@ -140,7 +140,7 @@ class AppThemes {
         backgroundColor: AppColors.darkSurface,
         indicatorColor: AppColors.primaryLight.withOpacity(0.2),
         labelTextStyle: MaterialStateProperty.all(
-          GoogleFonts.outfit(fontSize: 12, fontWeight: FontWeight.w500),
+          const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
         ),
       ),
     );

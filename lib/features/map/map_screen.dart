@@ -58,7 +58,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
               Text(error.toString(), style: theme.textTheme.bodySmall),
               const SizedBox(height: 16),
               ElevatedButton(
-                onPressed: () => ref.refresh(stationsProvider(StationsQuery(state: selectedState))),
+                onPressed: () => ref.refresh(stationsProvider(const StationsQuery())),
                 child: const Text('Retry'),
               ),
             ],
@@ -281,16 +281,20 @@ class _MapScreenState extends ConsumerState<MapScreen> {
               children: [
                 Expanded(
                   child: _InfoChip(
-                    label: 'Well Type',
-                    value: station.wellType ?? 'N/A',
+                    label: 'Water Level',
+                    value: station.currentLevel != null 
+                        ? '${station.currentLevel!.toStringAsFixed(1)}m' 
+                        : 'Tap Details',
                     color: color,
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: _InfoChip(
-                    label: 'Depth',
-                    value: station.wellDepth != null ? '${station.wellDepth}m' : 'N/A',
+                    label: 'Status',
+                    value: station.currentLevel != null 
+                        ? _getLevelStatus(station.currentLevel!) 
+                        : 'Unknown',
                     color: color,
                   ),
                 ),
@@ -333,6 +337,13 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     if (level < -10) return AppColors.warning;
     if (level < -5) return AppColors.safe;
     return AppColors.good;
+  }
+
+  String _getLevelStatus(double level) {
+    if (level < -15) return 'Critical';
+    if (level < -10) return 'Warning';
+    if (level < -5) return 'Normal';
+    return 'Good';
   }
 
   void _showFilterSheet() {

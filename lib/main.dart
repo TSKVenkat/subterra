@@ -11,7 +11,9 @@ import 'core/constants/app_constants.dart';
 import 'data/services/auth_service.dart';
 import 'data/services/location_service.dart';
 import 'data/models/water_models.dart';
+import 'data/providers/role_provider.dart';
 import 'features/station/station_details_screen.dart';
+import 'features/onboarding/splash_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -95,7 +97,7 @@ class _SubterraAppState extends ConsumerState<SubterraApp> {
           theme: AppThemes.lightTheme,
           darkTheme: AppThemes.darkTheme,
           themeMode: ThemeMode.system,
-          home: MainNavigationScreen(key: mainNavigationKey),
+          home: const SplashScreen(),
           onGenerateRoute: (settings) {
             if (settings.name == '/station') {
               final station = settings.arguments as Station;

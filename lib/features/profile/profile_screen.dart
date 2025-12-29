@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import '../../core/theme/app_themes.dart';
 import '../../core/constants/app_constants.dart';
+import '../../data/providers/role_provider.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -43,6 +45,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             theme,
             title: 'Preferences',
             children: [
+              _buildRoleTile(theme),
               _buildLanguageTile(theme),
               _buildSwitchTile(
                 theme,
@@ -213,6 +216,67 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildRoleTile(ThemeData theme) {
+    final role = ref.watch(userRoleProvider);
+    return ListTile(
+      leading: Icon(
+        role == UserRole.user
+            ? Icons.person
+            : role == UserRole.officer
+                ? Icons.engineering
+                : Icons.account_balance,
+      ),
+      title: const Text('Role'),
+      subtitle: Text(role.displayName),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: _showRoleSelector,
+    );
+  }
+
+  void _showRoleSelector() {
+    showModalBottomSheet(
+      context: context,
+      builder: (context) {
+        return Container(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Change Role',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'This affects which features you see',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+              ),
+              const SizedBox(height: 16),
+              ...UserRole.values.map((role) => RadioListTile<UserRole>(
+                    title: Text(role.displayName),
+                    subtitle: Text(role.description),
+                    value: role,
+                    groupValue: ref.watch(userRoleProvider),
+                    onChanged: (value) async {
+                      if (value != null) {
+                        ref.read(userRoleProvider.notifier).state = value;
+                        final settingsBox =
+                            Hive.box(AppConstants.settingsBoxName);
+                        await settingsBox.put('user_role', value.name);
+                        if (mounted) Navigator.pop(context);
+                      }
+                    },
+                  )),
+            ],
+          ),
+        );
+      },
     );
   }
 

@@ -104,68 +104,42 @@ export class WaterController {
     }
 
     /**
-     * Get readings for a station - fetches REAL data from India-WRIS
+     * Get readings for a station - queries Firestore, falls back to live API
      */
     async getReadings(stationCode, days = 30) {
         const cacheKey = `readings:${stationCode}:${days}`;
 
+        // Check cache first
         const cached = await cacheGet(cacheKey);
-        if (cached) return cached;
+        if (cached && cached.length > 0) {
+            logger.debug(`Cache hit for ${stationCode}`);
+            return cached;
+        }
 
-        // First, look up the station to get its state and district
         logger.info(`Fetching readings for station ${stationCode}, last ${days} days`);
 
-        const station = await this.getStationByCode(stationCode);
-        if (!station) {
-            logger.warn(`Station ${stationCode} not found, cannot fetch readings`);
-            // Cache empty result to prevent repeated lookups
-            await cacheSet(cacheKey, [], 300); // 5 min cache for empty
-            return [];
+        // Use the new Firestore-based method
+        const readings = await wrisService.getReadingsWithFallback(stationCode, days);
+
+        // Format for GraphQL response
+        const formatted = readings.map(r => ({
+            id: r.id || `${r.stationCode || r.stationName}_${new Date(r.timestamp).getTime()}`,
+            stationCode: stationCode,
+            stationName: r.stationName,
+            level: r.level || r.dataValue,
+            unit: r.unit || 'm',
+            timestamp: r.timestamp,
+            source: r.source || 'GROUNDWATER'
+        }));
+
+        logger.info(`Returning ${formatted.length} readings for ${stationCode}`);
+
+        // Cache results
+        if (formatted.length > 0) {
+            await cacheSet(cacheKey, formatted, 1800);
         }
 
-        const { state, district } = station;
-
-        // Check if we have cached readings for this state/district (try common day values)
-        const dayOptions = [7, 30, 90];
-        let allData = null;
-
-        for (const d of dayOptions) {
-            const stateDistrictCacheKey = `readings:groundwater:${state}:${district}:${d}`;
-            const cachedStateReadings = await cacheGet(stateDistrictCacheKey);
-            if (cachedStateReadings && cachedStateReadings.length > 0) {
-                allData = cachedStateReadings;
-                logger.debug(`Using cached readings for ${state}/${district} (${d} days)`);
-                break;
-            }
-        }
-
-        if (!allData) {
-            // Fetch from India-WRIS API with proper state/district
-            allData = await wrisService.fetchReadings('groundwater', state, district, days);
-
-            // Cache even if empty to prevent retry loops
-            if (allData.length === 0) {
-                await cacheSet(cacheKey, [], 300); // 5 min cache for empty
-                return [];
-            }
-        }
-
-        const readings = allData
-            .filter(r => r.stationCode === stationCode)
-            .map(r => ({
-                id: `${r.stationCode}_${new Date(r.timestamp).getTime()}`,
-                stationCode: r.stationCode,
-                stationName: r.stationName,
-                level: r.level,
-                unit: r.unit || 'm',
-                timestamp: r.timestamp,
-                source: 'GROUNDWATER'
-            }));
-
-        // Cache results (empty or not)
-        await cacheSet(cacheKey, readings, readings.length > 0 ? 1800 : 300);
-
-        return readings;
+        return formatted;
     }
 
     /**

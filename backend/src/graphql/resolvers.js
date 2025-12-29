@@ -124,9 +124,16 @@ export const resolvers = {
         return await alertController.unsubscribeFromSMS(phoneNumber);
     },
 
-    // Data sync
+    // Data sync - stores to Firestore
     syncWRISData: async ({ state, district, days = 30 }) => {
-        return await wrisService.fetchAndStore(state, district, days);
+        const result = await wrisService.fetchAndStoreToFirestore('groundwater', state, district, days);
+        return {
+            source: 'WRIS',
+            inserted: result.inserted,
+            updated: 0,
+            errors: 0,
+            timestamp: new Date().toISOString()
+        };
     },
 
     syncNASAData: async ({ latitude, longitude, days = 30 }) => {

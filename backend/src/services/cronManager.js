@@ -80,7 +80,7 @@ export class CronManager {
 
     /**
      * Sync WRIS water level readings for all configured locations
-     * Fetches real data from India-WRIS API and caches in Redis
+     * Fetches real data from India-WRIS API and stores to Firestore
      */
     async syncWRISData() {
         const results = {
@@ -89,14 +89,14 @@ export class CronManager {
             totalRecords: 0
         };
 
-        logger.info(`📊 Syncing ${SYNC_LOCATIONS.length} locations...`);
+        logger.info(`📊 Syncing ${SYNC_LOCATIONS.length} locations to Firestore...`);
 
         for (const location of SYNC_LOCATIONS) {
             try {
-                logger.info(`📥 Fetching readings: ${location.state} / ${location.district}`);
+                logger.info(`📥 Fetching and storing: ${location.state} / ${location.district}`);
 
-                // Fetch 7 days of water level readings (will be cached)
-                const readings = await wrisService.fetchReadings(
+                // Fetch and store to Firestore (7 days of data)
+                const result = await wrisService.fetchAndStoreToFirestore(
                     'groundwater',
                     location.state,
                     location.district,
@@ -104,9 +104,9 @@ export class CronManager {
                 );
 
                 results.success++;
-                results.totalRecords += readings.length;
+                results.totalRecords += result.inserted;
 
-                logger.info(`✅ ${location.state}/${location.district}: ${readings.length} readings cached`);
+                logger.info(`✅ ${location.state}/${location.district}: ${result.inserted} readings stored`);
 
                 // Delay between API requests to avoid rate limiting
                 await this.delay(3000);
@@ -117,7 +117,7 @@ export class CronManager {
             }
         }
 
-        logger.info(`📊 Sync complete: ${results.success}/${SYNC_LOCATIONS.length} locations, ${results.totalRecords} total readings`);
+        logger.info(`📊 Sync complete: ${results.success}/${SYNC_LOCATIONS.length} locations, ${results.totalRecords} total readings stored to Firestore`);
         return results;
     }
 

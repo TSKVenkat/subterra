@@ -66,7 +66,7 @@ class StationsQuery {
   final String? district;
   final int limit;
 
-  StationsQuery({this.state, this.district, this.limit = 100});
+  const StationsQuery({this.state, this.district, this.limit = 100});
 
   @override
   bool operator ==(Object other) =>

@@ -4,6 +4,7 @@ import 'package:fl_chart/fl_chart.dart';
 import '../../core/theme/app_themes.dart';
 import '../../core/constants/app_constants.dart';
 import '../../data/providers/water_providers.dart';
+import '../../data/providers/role_provider.dart';
 import '../../data/models/water_models.dart';
 import '../../app/app.dart';
 
@@ -496,6 +497,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Widget _buildQuickActions(ThemeData theme) {
+    final role = ref.watch(userRoleProvider);
+    final showExport = RoleFeatures.showExportFeatures(role);
+    
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -523,14 +527,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 onTap: () {},
               ),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _ActionButton(
-                icon: Icons.download,
-                label: 'Export',
-                onTap: () {},
+            if (showExport) ...[
+              const SizedBox(width: 12),
+              Expanded(
+                child: _ActionButton(
+                  icon: Icons.download,
+                  label: 'Export',
+                  onTap: () {},
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ],

@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { logger } from '../utils/logger.js';
 import { cacheGet, cacheSet } from '../config/redis.js';
+import { getFirestore } from '../config/firebase.js';
 
 /**
  * Water Level Data Service
@@ -52,41 +53,65 @@ export class WRISService {
             const endDate = new Date();
 
             const endpoint = ENDPOINTS[source] || ENDPOINTS.groundwater;
-
-            // Fetch first page only (API rate limits on multiple requests)
             const pageSize = 100;
-            const params = new URLSearchParams({
-                stateName: state || '',
-                districtName: district || '',
-                startdate: startDate.toISOString().split('T')[0],
-                enddate: endDate.toISOString().split('T')[0],
-                page: '0',
-                size: pageSize.toString(),
-                download: 'false',
-                agencyName: source === 'river' || source === 'reservoir' ? 'CWC' : 'CGWB'
-            });
+            let page = 0;
+            let hasMore = true;
+            let allReadings = [];
+            const MAX_PAGES = 20; // Safety limit (2000 records)
 
-            const url = `${BASE_URL}/${encodeURIComponent(endpoint)}?${params}`;
-            logger.info(`Fetching ${source} readings: ${state}/${district}`);
+            logger.info(`Starting fetch for ${source} - ${state}/${district} (${days} days)`);
 
-            const response = await this.axiosInstance.post(url, '{}', {
-                headers: { 'Content-Length': '0' },
-                timeout: 30000
-            });
+            while (hasMore && page < MAX_PAGES) {
+                const params = new URLSearchParams({
+                    stateName: state || '',
+                    districtName: district || '',
+                    startdate: startDate.toISOString().split('T')[0],
+                    enddate: endDate.toISOString().split('T')[0],
+                    page: page.toString(),
+                    size: '2000', // Increase to fetch more data per page (telemetry stations fill up 100 quickly)
+                    download: 'false',
+                    agencyName: source === 'river' || source === 'reservoir' ? 'CWC' : 'CGWB'
+                });
 
-            logger.info(`India-WRIS: status=${response.data?.statusCode}, count=${response.data?.data?.length || 0}`);
+                const url = `${BASE_URL}/${encodeURIComponent(endpoint)}?${params}`;
 
-            const data = response.data?.data || [];
-            const readings = data.map(item => this.normalizeReading(item, source));
+                try {
+                    const response = await this.axiosInstance.post(url, '{}', {
+                        headers: { 'Content-Length': '0' },
+                        timeout: 30000
+                    });
 
-            logger.info(`Fetched ${readings.length} ${source} readings`);
+                    const data = response.data?.data || [];
+                    logger.info(`Page ${page} response: count=${data.length}, status=${response.data?.statusCode}`);
 
-            // Cache for 30 minutes
-            if (readings.length > 0) {
-                await cacheSet(cacheKey, readings, 1800);
+                    if (data.length === 0) {
+                        hasMore = false;
+                    } else {
+                        const normalized = data.map(item => this.normalizeReading(item, source));
+                        allReadings = allReadings.concat(normalized);
+
+                        if (data.length < pageSize) {
+                            hasMore = false;
+                        } else {
+                            page++;
+                        }
+                    }
+                } catch (pageError) {
+                    logger.error(`Error fetching page ${page}: ${pageError.message}`);
+                    // If one page fails, we try to continue or break depending on severity
+                    // For now, let's break to return what we have
+                    hasMore = false;
+                }
             }
 
-            return readings;
+            logger.info(`Fetched total ${allReadings.length} ${source} readings from ${page + 1} pages`);
+
+            // Cache for 30 minutes
+            if (allReadings.length > 0) {
+                await cacheSet(cacheKey, allReadings, 1800);
+            }
+
+            return allReadings;
         } catch (error) {
             logger.error(`Fetch readings error: ${error.message}`);
             return [];
@@ -175,21 +200,197 @@ export class WRISService {
     }
 
     /**
-     * Get readings for a specific station
+     * Lookup station metadata from NWIC (State/District)
+     * This enables finding a station's location dynamically
      */
-    async getStationReadings(stationCode, days = 30) {
-        // First try to find the station to get its state/district
-        const allReadings = await this.fetchReadings('groundwater', '', '', days);
-        return allReadings.filter(r => r.stationCode === stationCode);
+    async lookupStationMetadata(stationCode) {
+        const cacheKey = `meta:${stationCode}`;
+        const cached = await cacheGet(cacheKey);
+        if (cached) return cached;
+
+        try {
+            const params = {
+                where: `station_code='${stationCode}'`,
+                outFields: 'station_code,station_name,state_name,district_name',
+                f: 'json',
+                returnGeometry: false,
+                outSR: 4326
+            };
+
+            const response = await this.axiosInstance.get(NWIC_STATIONS_URL, { params });
+            const features = response.data.features || [];
+
+            if (features.length > 0) {
+                const attrs = features[0].attributes;
+                const meta = {
+                    state: attrs.state_name,
+                    district: attrs.district_name,
+                    name: attrs.station_name
+                };
+
+                logger.info(`Discovered station ${stationCode} in ${meta.state}/${meta.district}`);
+                await cacheSet(cacheKey, meta, 86400 * 7); // Cache for 7 days
+                return meta;
+            }
+        } catch (error) {
+            logger.error(`Metadata lookup failed for ${stationCode}: ${error.message}`);
+        }
+        return null;
     }
 
     /**
-     * Sync readings to Firestore (optional)
+     * Get readings for a specific station
+     * Uses lookup to find the station's district first
      */
-    async syncStationsToFirestore(state, district, limit = 50) {
-        // Just return fetched data without Firestore sync for now
-        const stations = await this.fetchStations(state, district, limit);
-        return { inserted: stations.length };
+    async getStationReadings(stationCode, days = 30) {
+        // 1. Try to find where this station is
+        const meta = await this.lookupStationMetadata(stationCode);
+
+        if (meta) {
+            // 2. If found, fetch readings for that district
+            const allReadings = await this.fetchReadings('groundwater', meta.state, meta.district, days);
+
+            // Log available codes to debug mismatch
+            if (allReadings.length > 0) {
+                const sampleCodes = allReadings.slice(0, 3).map(r => r.stationCode).join(', ');
+                logger.debug(`Filtering for ${stationCode} in ${allReadings.length} readings. Samples: ${sampleCodes}`);
+            }
+
+            const filtered = allReadings.filter(r => r.stationCode === stationCode);
+            logger.info(`Found ${filtered.length} readings for ${stationCode}`);
+            return filtered;
+        }
+
+        // Fallback: Try fetching without location (might fail if API requires it)
+        return [];
+    }
+
+    /**
+     * Fetch readings from API and store in Firestore
+     * @param {string} source - groundwater, river, or reservoir
+     * @param {string} state - State name
+     * @param {string} district - District name
+     * @param {number} days - Number of days
+     * @returns {Promise<{inserted: number}>}
+     */
+    async fetchAndStoreToFirestore(source = 'groundwater', state, district, days = 30) {
+        const readings = await this.fetchReadings(source, state, district, days);
+
+        if (readings.length === 0) {
+            logger.warn(`No readings to store for ${state}/${district}`);
+            return { inserted: 0 };
+        }
+
+        const db = getFirestore();
+        if (!db) {
+            logger.error('Firestore not available');
+            return { inserted: 0 };
+        }
+
+        const collectionRef = db.collection('water_readings');
+        const batch = db.batch();
+        let count = 0;
+
+        for (const reading of readings) {
+            // Create unique ID: stationCode_timestamp
+            const timestamp = reading.timestamp instanceof Date
+                ? reading.timestamp.getTime()
+                : new Date(reading.timestamp).getTime();
+            const docId = `${reading.stationCode || reading.stationName}_${timestamp}`;
+
+            const docRef = collectionRef.doc(docId);
+            batch.set(docRef, {
+                ...reading,
+                timestamp: reading.timestamp,
+                createdAt: new Date()
+            }, { merge: true });
+
+            count++;
+
+            // Firestore batch limit is 500
+            if (count % 499 === 0) {
+                await batch.commit();
+                logger.info(`Committed batch of ${count} readings`);
+            }
+        }
+
+        // Commit remaining
+        if (count % 499 !== 0) {
+            await batch.commit();
+        }
+
+        logger.info(`✅ Stored ${count} readings for ${state}/${district} in Firestore`);
+        return { inserted: count };
+    }
+
+    /**
+     * Query readings from Firestore by station name (fuzzy match)
+     * @param {string} stationName - Station name to search
+     * @param {number} days - Days of history
+     * @returns {Promise<Array>}
+     */
+    async getReadingsFromFirestore(stationName, days = 30) {
+        const db = getFirestore();
+        if (!db) {
+            logger.error('Firestore not available');
+            return [];
+        }
+
+        try {
+            const sinceDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+
+            // Query by stationName
+            const snapshot = await db.collection('water_readings')
+                .where('stationName', '==', stationName)
+                .where('timestamp', '>=', sinceDate)
+                .orderBy('timestamp', 'desc')
+                .limit(100)
+                .get();
+
+            const readings = [];
+            snapshot.forEach(doc => {
+                readings.push({ id: doc.id, ...doc.data() });
+            });
+
+            logger.info(`Firestore query for "${stationName}": ${readings.length} results`);
+            return readings;
+        } catch (error) {
+            logger.error(`Firestore query error: ${error.message}`);
+            return [];
+        }
+    }
+
+    /**
+     * Get station readings - tries Firestore first, then live API
+     * @param {string} stationCode - Station code
+     * @param {number} days - Days of history
+     */
+    async getReadingsWithFallback(stationCode, days = 30) {
+        // 1. Lookup station metadata to get name
+        const meta = await this.lookupStationMetadata(stationCode);
+
+        if (!meta) {
+            logger.warn(`Station ${stationCode} not found in NWIC`);
+            return [];
+        }
+
+        const stationName = meta.name;
+
+        // 2. Try Firestore first
+        let readings = await this.getReadingsFromFirestore(stationName, days);
+
+        if (readings.length > 0) {
+            logger.info(`Found ${readings.length} readings in Firestore for ${stationName}`);
+            return readings;
+        }
+
+        // 3. If Firestore is empty, fetch from API and store
+        logger.info(`No Firestore data for ${stationName}, fetching from API...`);
+        await this.fetchAndStoreToFirestore('groundwater', meta.state, meta.district, days);
+
+        // 4. Query Firestore again
+        readings = await this.getReadingsFromFirestore(stationName, days);
+        return readings;
     }
 }
 
