@@ -6,24 +6,22 @@ import '../../data/models/water_models.dart';
 import '../../data/providers/water_providers.dart';
 
 class StationDetailsScreen extends ConsumerWidget {
-  final String stationCode;
-  final String stationName;
+  final Station station;
 
   const StationDetailsScreen({
     super.key,
-    required this.stationCode,
-    required this.stationName,
+    required this.station,
   });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final readingsAsync = ref.watch(readingsProvider(ReadingsQuery(stationCode, days: 30)));
-    final predictionsAsync = ref.watch(predictionsProvider(PredictionsQuery(stationCode, horizon: 14)));
+    final readingsAsync = ref.watch(readingsProvider(ReadingsQuery(station.code, days: 30)));
+    final predictionsAsync = ref.watch(predictionsProvider(PredictionsQuery(station.code, horizon: 14)));
     
     return Scaffold(
       appBar: AppBar(
-        title: Text(stationName),
+        title: Text(station.name),
         actions: [
           IconButton(
             icon: const Icon(Icons.share),
@@ -37,8 +35,8 @@ class StationDetailsScreen extends ConsumerWidget {
       ),
       body: RefreshIndicator(
         onRefresh: () async {
-          ref.invalidate(readingsProvider(ReadingsQuery(stationCode, days: 30)));
-          ref.invalidate(predictionsProvider(PredictionsQuery(stationCode, horizon: 14)));
+          ref.invalidate(readingsProvider(ReadingsQuery(station.code, days: 30)));
+          ref.invalidate(predictionsProvider(PredictionsQuery(station.code, horizon: 14)));
         },
         child: ListView(
           padding: const EdgeInsets.all(16),
@@ -313,8 +311,8 @@ class StationDetailsScreen extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 16),
-            _InfoRow(label: 'Station Code', value: stationCode),
-            _InfoRow(label: 'Station Name', value: stationName),
+            _InfoRow(label: 'Station Code', value: station.code),
+            _InfoRow(label: 'Station Name', value: station.name),
             _InfoRow(label: 'Data Source', value: 'India-WRIS DWLR'),
             _InfoRow(label: 'Update Frequency', value: 'Every 6 hours'),
           ],
@@ -353,7 +351,7 @@ class StationDetailsScreen extends ConsumerWidget {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('Set an alert for $stationName'),
+            Text('Set an alert for ${station.name}'),
             const SizedBox(height: 16),
             TextFormField(
               decoration: const InputDecoration(

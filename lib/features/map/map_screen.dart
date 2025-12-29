@@ -22,10 +22,9 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final selectedState = ref.watch(selectedStateProvider);
     
-    // Fetch real stations from API
-    final stationsAsync = ref.watch(stationsProvider(StationsQuery(state: selectedState)));
+    // Always fetch ALL stations for the map (not filtered by selected state)
+    final stationsAsync = ref.watch(stationsProvider(const StationsQuery()));
     
     return Scaffold(
       appBar: AppBar(
@@ -68,6 +67,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
         data: (stations) => _buildMap(stations, theme),
       ),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'mapFab',
         onPressed: () {
           // Navigate to contribute screen
         },
@@ -302,7 +302,8 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: () {
-                      // Show details
+                      // Navigate to station details
+                      Navigator.of(context).pushNamed('/station', arguments: station);
                     },
                     icon: const Icon(Icons.info_outline, size: 18),
                     label: const Text('Details'),

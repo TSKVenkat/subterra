@@ -5,6 +5,7 @@ import '../../core/theme/app_themes.dart';
 import '../../core/constants/app_constants.dart';
 import '../../data/providers/water_providers.dart';
 import '../../data/models/water_models.dart';
+import '../../app/app.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -483,8 +484,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           Center(
             child: TextButton.icon(
               onPressed: () {
-                // Navigate to map tab
-                DefaultTabController.of(context).animateTo(1);
+                // Navigate to map tab (index 1)
+                MainNavigationScreen.switchToTab(context, 1);
               },
               icon: const Icon(Icons.map),
               label: Text('View all ${stations.length} stations on map'),

@@ -10,6 +10,8 @@ import 'app/app.dart';
 import 'core/constants/app_constants.dart';
 import 'data/services/auth_service.dart';
 import 'data/services/location_service.dart';
+import 'data/models/water_models.dart';
+import 'features/station/station_details_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -93,7 +95,16 @@ class _SubterraAppState extends ConsumerState<SubterraApp> {
           theme: AppThemes.lightTheme,
           darkTheme: AppThemes.darkTheme,
           themeMode: ThemeMode.system,
-          home: const MainNavigationScreen(),
+          home: MainNavigationScreen(key: mainNavigationKey),
+          onGenerateRoute: (settings) {
+            if (settings.name == '/station') {
+              final station = settings.arguments as Station;
+              return MaterialPageRoute(
+                builder: (context) => StationDetailsScreen(station: station),
+              );
+            }
+            return null;
+          },
         );
       },
     );

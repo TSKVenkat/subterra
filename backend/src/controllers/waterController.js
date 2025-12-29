@@ -112,10 +112,44 @@ export class WaterController {
         const cached = await cacheGet(cacheKey);
         if (cached) return cached;
 
-        // Always fetch from India-WRIS API for real water level data
+        // First, look up the station to get its state and district
         logger.info(`Fetching readings for station ${stationCode}, last ${days} days`);
 
-        const allData = await wrisService.fetchReadings('groundwater', '', '', days);
+        const station = await this.getStationByCode(stationCode);
+        if (!station) {
+            logger.warn(`Station ${stationCode} not found, cannot fetch readings`);
+            // Cache empty result to prevent repeated lookups
+            await cacheSet(cacheKey, [], 300); // 5 min cache for empty
+            return [];
+        }
+
+        const { state, district } = station;
+
+        // Check if we have cached readings for this state/district (try common day values)
+        const dayOptions = [7, 30, 90];
+        let allData = null;
+
+        for (const d of dayOptions) {
+            const stateDistrictCacheKey = `readings:groundwater:${state}:${district}:${d}`;
+            const cachedStateReadings = await cacheGet(stateDistrictCacheKey);
+            if (cachedStateReadings && cachedStateReadings.length > 0) {
+                allData = cachedStateReadings;
+                logger.debug(`Using cached readings for ${state}/${district} (${d} days)`);
+                break;
+            }
+        }
+
+        if (!allData) {
+            // Fetch from India-WRIS API with proper state/district
+            allData = await wrisService.fetchReadings('groundwater', state, district, days);
+
+            // Cache even if empty to prevent retry loops
+            if (allData.length === 0) {
+                await cacheSet(cacheKey, [], 300); // 5 min cache for empty
+                return [];
+            }
+        }
+
         const readings = allData
             .filter(r => r.stationCode === stationCode)
             .map(r => ({
@@ -128,9 +162,8 @@ export class WaterController {
                 source: 'GROUNDWATER'
             }));
 
-        if (readings.length > 0) {
-            await cacheSet(cacheKey, readings, 1800); // 30 min cache
-        }
+        // Cache results (empty or not)
+        await cacheSet(cacheKey, readings, readings.length > 0 ? 1800 : 300);
 
         return readings;
     }

@@ -48,6 +48,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'alertsFab',
         onPressed: _showCreateAlertSheet,
         icon: const Icon(Icons.add_alert),
         label: const Text('New Alert'),
