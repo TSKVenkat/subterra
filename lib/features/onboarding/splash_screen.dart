@@ -3,7 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import '../../core/theme/app_themes.dart';
 import '../../core/constants/app_constants.dart';
+import '../../data/services/auth_service.dart';
+import '../auth/auth_screen.dart';
 import 'onboarding_screen.dart';
+import 'role_selection_screen.dart';
 import '../../app/app.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
@@ -46,20 +49,38 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   }
 
   Future<void> _navigateNext() async {
-    await Future.delayed(const Duration(seconds: 3));
+    await Future.delayed(const Duration(seconds: 2));
     if (!mounted) return;
 
     final settingsBox = Hive.box(AppConstants.settingsBoxName);
     final onboardingComplete = settingsBox.get('onboarding_complete', defaultValue: false);
+    final authService = ref.read(authServiceProvider);
 
     if (onboardingComplete) {
+      // User has completed onboarding, go to main app
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => MainNavigationScreen(key: mainNavigationKey)),
       );
     } else {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const OnboardingScreen()),
-      );
+      // Check if user has seen intro slides
+      final seenIntro = settingsBox.get('seen_intro', defaultValue: false);
+      
+      if (!seenIntro) {
+        // First time user - show onboarding intro
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => const OnboardingScreen()),
+        );
+      } else if (!authService.isSignedIn) {
+        // Not logged in - show auth screen
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => const AuthScreen()),
+        );
+      } else {
+        // Logged in but hasn't selected role - show role selection
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => const RoleSelectionScreen()),
+        );
+      }
     }
   }
 

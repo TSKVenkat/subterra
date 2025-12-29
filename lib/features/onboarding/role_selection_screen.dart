@@ -4,6 +4,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import '../../core/theme/app_themes.dart';
 import '../../core/constants/app_constants.dart';
 import '../../data/providers/role_provider.dart';
+import '../../data/services/auth_service.dart';
 import '../../app/app.dart';
 
 class RoleSelectionScreen extends ConsumerStatefulWidget {
@@ -15,6 +16,7 @@ class RoleSelectionScreen extends ConsumerStatefulWidget {
 
 class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
   UserRole? _selectedRole;
+  bool _isSaving = false;
 
   final List<RoleOption> _roles = [
     RoleOption(
@@ -43,18 +45,60 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
   Future<void> _continueWithRole() async {
     if (_selectedRole == null) return;
 
-    // Save role and onboarding state
-    final settingsBox = Hive.box(AppConstants.settingsBoxName);
-    await settingsBox.put('user_role', _selectedRole!.name);
-    await settingsBox.put('onboarding_complete', true);
+    setState(() => _isSaving = true);
 
-    // Update provider
-    ref.read(userRoleProvider.notifier).state = _selectedRole!;
+    try {
+      // Get auth service and current user
+      final authService = ref.read(authServiceProvider);
+      final user = authService.currentUser;
 
-    if (!mounted) return;
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => MainNavigationScreen(key: mainNavigationKey)),
-    );
+      if (user != null) {
+        // Determine auth provider
+        String authProvider = 'anonymous';
+        if (user.providerData.isNotEmpty) {
+          final providerId = user.providerData.first.providerId;
+          if (providerId.contains('google')) {
+            authProvider = 'google';
+          } else if (providerId.contains('password')) {
+            authProvider = 'email';
+          } else if (providerId.contains('phone')) {
+            authProvider = 'phone';
+          }
+        }
+
+        // Save user profile to Firestore
+        await authService.saveUserProfile(
+          uid: user.uid,
+          email: user.email,
+          phone: user.phoneNumber,
+          displayName: user.displayName,
+          photoUrl: user.photoURL,
+          role: _selectedRole!.name,
+          authProvider: authProvider,
+        );
+      }
+
+      // Save role and onboarding state to Hive (local)
+      final settingsBox = Hive.box(AppConstants.settingsBoxName);
+      await settingsBox.put('user_role', _selectedRole!.name);
+      await settingsBox.put('onboarding_complete', true);
+
+      // Update provider
+      ref.read(userRoleProvider.notifier).state = _selectedRole!;
+
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => MainNavigationScreen(key: mainNavigationKey)),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to save profile: $e'), backgroundColor: Colors.red),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
   }
 
   @override

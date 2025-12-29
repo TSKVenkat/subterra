@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import '../../core/theme/app_themes.dart';
-import 'role_selection_screen.dart';
+import '../../core/constants/app_constants.dart';
+import '../auth/auth_screen.dart';
 
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
@@ -51,13 +53,18 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         curve: Curves.easeInOut,
       );
     } else {
-      _navigateToRoleSelection();
+      _navigateToAuth();
     }
   }
 
-  void _navigateToRoleSelection() {
+  Future<void> _navigateToAuth() async {
+    // Mark intro as seen
+    final settingsBox = Hive.box(AppConstants.settingsBoxName);
+    await settingsBox.put('seen_intro', true);
+    
+    if (!mounted) return;
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => const RoleSelectionScreen()),
+      MaterialPageRoute(builder: (_) => const AuthScreen()),
     );
   }
 
@@ -75,7 +82,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: TextButton(
-                  onPressed: _navigateToRoleSelection,
+                  onPressed: _navigateToAuth,
                   child: Text(
                     'Skip',
                     style: TextStyle(
