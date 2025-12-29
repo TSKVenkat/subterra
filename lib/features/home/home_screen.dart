@@ -20,6 +20,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final selectedState = ref.watch(selectedStateProvider);
     final stationsAsync = ref.watch(stationsProvider(StationsQuery(state: selectedState.isEmpty ? null : selectedState)));
     
+    // Use a default state for readings if none selected
+    final readingsState = selectedState.isEmpty ? 'Maharashtra' : selectedState;
+    final readingsAsync = ref.watch(latestReadingsProvider(LatestReadingsQuery(readingsState, district: 'Pune')));
+    
     return Scaffold(
       appBar: AppBar(
         title: const Text('Subterra'),
@@ -28,6 +32,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             icon: const Icon(Icons.refresh),
             onPressed: () {
               ref.invalidate(stationsProvider(StationsQuery(state: selectedState.isEmpty ? null : selectedState)));
+              ref.invalidate(latestReadingsProvider(LatestReadingsQuery(readingsState, district: 'Pune')));
             },
           ),
         ],
@@ -35,6 +40,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       body: RefreshIndicator(
         onRefresh: () async {
           ref.invalidate(stationsProvider(StationsQuery(state: selectedState.isEmpty ? null : selectedState)));
+          ref.invalidate(latestReadingsProvider(LatestReadingsQuery(readingsState, district: 'Pune')));
         },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -47,8 +53,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               
               const SizedBox(height: 20),
               
-              // Quick stats cards - from real API
-              stationsAsync.when(
+              // Quick stats cards - from real readings API
+              readingsAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (error, stack) => Card(
                   child: Padding(
@@ -57,23 +63,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       children: [
                         const Icon(Icons.error_outline, color: AppColors.critical),
                         const SizedBox(height: 8),
-                        Text('Failed to load data', style: theme.textTheme.bodyMedium),
+                        Text('Failed to load readings: ${error.toString().substring(0, 50)}...', style: theme.textTheme.bodySmall),
                         const SizedBox(height: 8),
                         ElevatedButton(
-                          onPressed: () => ref.invalidate(stationsProvider(StationsQuery(state: selectedState.isEmpty ? null : selectedState))),
+                          onPressed: () => ref.invalidate(latestReadingsProvider(LatestReadingsQuery(readingsState))),
                           child: const Text('Retry'),
                         ),
                       ],
                     ),
                   ),
                 ),
-                data: (stations) => _buildQuickStats(theme, stations),
+                data: (readings) => _buildQuickStatsFromReadings(theme, readings, stationsAsync),
               ),
               
               const SizedBox(height: 24),
               
-              // Water level chart
-              _buildWaterLevelChart(theme),
+              // Water level chart with real data
+              readingsAsync.when(
+                loading: () => const SizedBox.shrink(),
+                error: (_, __) => const SizedBox.shrink(),
+                data: (readings) => _buildWaterLevelChartWithData(theme, readings),
+              ),
               
               const SizedBox(height: 24),
               
@@ -176,7 +186,72 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
+  Widget _buildQuickStatsFromReadings(ThemeData theme, List<WaterReading> readings, AsyncValue<List<Station>> stationsAsync) {
+    // Calculate real stats from water readings
+    final uniqueStations = readings.map((r) => r.stationCode).toSet().length;
+    final totalReadings = readings.length;
+    
+    // Calculate average depth from readings
+    final avgLevel = readings.isEmpty 
+        ? 0.0 
+        : readings.map((r) => r.level.abs()).reduce((a, b) => a + b) / readings.length;
+    
+    // Count critical (very shallow or very deep water levels)
+    final criticalCount = readings.where((r) => r.level.abs() > 10).length;
+    
+    final stationCount = stationsAsync.when(
+      data: (s) => s.length,
+      loading: () => uniqueStations,
+      error: (_, __) => uniqueStations,
+    );
+    
+    return Row(
+      children: [
+        Expanded(
+          child: _StatCard(
+            title: 'Stations',
+            value: '$stationCount',
+            icon: Icons.sensors,
+            color: AppColors.primary,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _StatCard(
+            title: 'Readings',
+            value: '$totalReadings',
+            icon: Icons.data_usage,
+            color: AppColors.safe,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _StatCard(
+            title: 'Avg Level',
+            value: readings.isEmpty ? 'N/A' : '${avgLevel.toStringAsFixed(1)}m',
+            icon: Icons.water_drop,
+            color: AppColors.primary,
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildWaterLevelChart(ThemeData theme) {
+    // Fallback chart when no data
+    return _buildWaterLevelChartWithData(theme, []);
+  }
+
+  Widget _buildWaterLevelChartWithData(ThemeData theme, List<WaterReading> readings) {
+    // Group readings by timestamp (last 7 days of data)
+    final sortedReadings = List<WaterReading>.from(readings)
+      ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+    
+    // Take last 20 readings for the chart
+    final chartData = sortedReadings.length > 20 
+        ? sortedReadings.sublist(sortedReadings.length - 20)
+        : sortedReadings;
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -191,29 +266,103 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Historical data - coming soon',
+              chartData.isEmpty 
+                  ? 'Select a state to view data'
+                  : '${chartData.length} readings over last 7 days',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: AppColors.textSecondary,
               ),
             ),
             const SizedBox(height: 16),
             SizedBox(
-              height: 150,
-              child: Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.show_chart, size: 48, color: AppColors.textSecondary.withOpacity(0.5)),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Real-time level data requires sensor API',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppColors.textSecondary,
+              height: 180,
+              child: chartData.isEmpty
+                  ? Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.show_chart, size: 48, color: AppColors.textSecondary.withOpacity(0.5)),
+                          const SizedBox(height: 8),
+                          Text(
+                            'No readings available',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : LineChart(
+                      LineChartData(
+                        gridData: FlGridData(
+                          show: true,
+                          drawVerticalLine: false,
+                          horizontalInterval: 2,
+                          getDrawingHorizontalLine: (value) => FlLine(
+                            color: AppColors.textSecondary.withOpacity(0.2),
+                            strokeWidth: 1,
+                          ),
+                        ),
+                        titlesData: FlTitlesData(
+                          bottomTitles: AxisTitles(
+                            sideTitles: SideTitles(
+                              showTitles: true,
+                              reservedSize: 30,
+                              interval: (chartData.length / 4).ceil().toDouble(),
+                              getTitlesWidget: (value, meta) {
+                                final index = value.toInt();
+                                if (index < 0 || index >= chartData.length) return const Text('');
+                                final date = chartData[index].timestamp;
+                                return Text(
+                                  '${date.day}/${date.month}',
+                                  style: const TextStyle(fontSize: 10),
+                                );
+                              },
+                            ),
+                          ),
+                          leftTitles: AxisTitles(
+                            sideTitles: SideTitles(
+                              showTitles: true,
+                              reservedSize: 40,
+                              getTitlesWidget: (value, meta) => Text(
+                                '${value.toStringAsFixed(0)}m',
+                                style: const TextStyle(fontSize: 10),
+                              ),
+                            ),
+                          ),
+                          rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                        ),
+                        borderData: FlBorderData(show: false),
+                        lineBarsData: [
+                          LineChartBarData(
+                            spots: chartData.asMap().entries.map((e) => 
+                              FlSpot(e.key.toDouble(), e.value.level.abs())
+                            ).toList(),
+                            isCurved: true,
+                            color: AppColors.primary,
+                            barWidth: 3,
+                            isStrokeCapRound: true,
+                            dotData: FlDotData(show: chartData.length < 10),
+                            belowBarData: BarAreaData(
+                              show: true,
+                              color: AppColors.primary.withOpacity(0.1),
+                            ),
+                          ),
+                        ],
+                        lineTouchData: LineTouchData(
+                          touchTooltipData: LineTouchTooltipData(
+                            getTooltipItems: (touchedSpots) => touchedSpots.map((spot) {
+                              final reading = chartData[spot.x.toInt()];
+                              return LineTooltipItem(
+                                '${reading.level.toStringAsFixed(2)}m\n${reading.stationName ?? reading.stationCode}',
+                                const TextStyle(color: Colors.white, fontSize: 12),
+                              );
+                            }).toList(),
+                          ),
+                        ),
                       ),
                     ),
-                  ],
-                ),
-              ),
             ),
           ],
         ),

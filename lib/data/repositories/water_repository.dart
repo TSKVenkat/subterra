@@ -108,6 +108,47 @@ class WaterRepository {
     }
   }
 
+  /// Get latest water readings for a state/district
+  Future<List<WaterReading>> getLatestReadings({
+    required String state,
+    String? district,
+  }) async {
+    final cacheKey = 'latestReadings_${state}_${district ?? 'all'}';
+    
+    try {
+      final result = await _client.query(
+        QueryOptions(
+          document: gql(GraphQLQueries.getLatestReadings),
+          variables: {
+            'state': state,
+            'district': district ?? '',
+          },
+          fetchPolicy: FetchPolicy.networkOnly,
+        ),
+      );
+
+      if (result.hasException) {
+        throw result.exception!;
+      }
+
+      final readings = (result.data?['latestReadings'] as List?)
+          ?.map((json) => WaterReading.fromJson(json))
+          .toList() ?? [];
+
+      await _cacheBox.put(cacheKey, result.data?['latestReadings']);
+      
+      return readings;
+    } catch (e) {
+      final cached = _cacheBox.get(cacheKey);
+      if (cached != null) {
+        return (cached as List)
+            .map((json) => WaterReading.fromJson(Map<String, dynamic>.from(json)))
+            .toList();
+      }
+      rethrow;
+    }
+  }
+
   /// Get predictions for a station
   Future<List<Prediction>> getPredictions(String stationCode, {int horizon = 7}) async {
     final cacheKey = 'predictions_${stationCode}_$horizon';

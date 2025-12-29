@@ -121,6 +121,28 @@ class ReadingsQuery {
   int get hashCode => Object.hash(stationCode, days);
 }
 
+/// Latest readings for a state/district (real water levels)
+final latestReadingsProvider = FutureProvider.family<List<WaterReading>, LatestReadingsQuery>((ref, query) async {
+  final repository = ref.watch(waterRepositoryProvider);
+  return repository.getLatestReadings(state: query.state, district: query.district);
+});
+
+class LatestReadingsQuery {
+  final String state;
+  final String? district;
+
+  LatestReadingsQuery(this.state, {this.district});
+
+  @override
+  bool operator ==(Object other) =>
+      other is LatestReadingsQuery &&
+      other.state == state &&
+      other.district == district;
+
+  @override
+  int get hashCode => Object.hash(state, district);
+}
+
 /// Predictions provider
 final predictionsProvider = FutureProvider.family<List<Prediction>, PredictionsQuery>((ref, query) async {
   final repository = ref.watch(waterRepositoryProvider);

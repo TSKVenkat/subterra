@@ -163,6 +163,7 @@ export const schema = buildSchema(`
     MANUAL
     NASA
     NWIC
+    GROUNDWATER
   }
 
   enum AlertType {
