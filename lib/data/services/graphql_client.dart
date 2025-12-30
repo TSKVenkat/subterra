@@ -160,6 +160,25 @@ class GraphQLQueries {
         status
         createdAt
       }
+  ''';
+
+  static const String getUserReports = '''
+    query GetUserReports(\$userId: ID!) {
+      reports(userId: \$userId) {
+        id
+        userId
+        location {
+          latitude
+          longitude
+        }
+        state
+        district
+        reportType
+        description
+        photoUrl
+        status
+        createdAt
+      }
     }
   ''';
 

@@ -68,8 +68,8 @@ export const resolvers = {
     },
 
     // Reports
-    reports: async ({ state, status }) => {
-        return await reportController.getReports(state, status);
+    reports: async ({ state, status, userId }) => {
+        return await reportController.getReports(state, status, userId);
     },
 
     reportById: async ({ id }) => {

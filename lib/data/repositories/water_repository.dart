@@ -435,6 +435,26 @@ class ReportRepository {
         .toList() ?? [];
   }
 
+  /// Get reports for a user
+  Future<List<UserReport>> getUserReports(String userId) async {
+    final result = await _client.query(
+      QueryOptions(
+        document: gql(GraphQLQueries.getUserReports),
+        variables: {
+          'userId': userId,
+        },
+      ),
+    );
+
+    if (result.hasException) {
+      throw result.exception!;
+    }
+
+    return (result.data?['reports'] as List?)
+        ?.map((json) => UserReport.fromJson(json))
+        .toList() ?? [];
+  }
+
   /// Submit a new report
   Future<UserReport> submitReport(String userId, Map<String, dynamic> input) async {
     final result = await _client.mutate(

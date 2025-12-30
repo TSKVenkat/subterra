@@ -224,7 +224,7 @@ export const schema = buildSchema(`
     alerts(userId: ID!): [Alert!]!
     
     # Reports
-    reports(state: String!, status: ReportStatus): [UserReport!]!
+    reports(state: String, status: ReportStatus, userId: ID): [UserReport!]!
     reportById(id: ID!): UserReport
     
     # Weather

@@ -250,7 +250,17 @@ final currentUserAlertsProvider = FutureProvider<List<Alert>>((ref) async {
   if (userId == null) return [];
   
   final repository = ref.watch(alertRepositoryProvider);
+
   return repository.getAlerts(userId);
+});
+
+/// Current user reports
+final currentUserReportsProvider = FutureProvider<List<UserReport>>((ref) async {
+  final userId = ref.watch(userIdProvider);
+  if (userId == null) return [];
+  
+  final repository = ref.watch(reportRepositoryProvider);
+  return repository.getUserReports(userId);
 });
 
 /// Offline mode provider
