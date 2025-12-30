@@ -143,6 +143,45 @@ class LatestReadingsQuery {
   int get hashCode => Object.hash(state, district);
 }
 
+/// Readings by source type (groundwater, reservoir, river)
+final readingsBySourceProvider = FutureProvider.family<List<WaterReading>, SourceReadingsQuery>((ref, query) async {
+  final repository = ref.watch(waterRepositoryProvider);
+  return repository.getReadingsBySource(
+    state: query.state,
+    district: query.district,
+    source: query.source,
+    days: query.days,
+  );
+});
+
+class SourceReadingsQuery {
+  final String state;
+  final String? district;
+  final String source; // 'groundwater', 'reservoir', 'river'
+  final int days;
+
+  SourceReadingsQuery({
+    required this.state,
+    this.district,
+    required this.source,
+    this.days = 30,
+  });
+
+  @override
+  bool operator ==(Object other) =>
+      other is SourceReadingsQuery &&
+      other.state == state &&
+      other.district == district &&
+      other.source == source &&
+      other.days == days;
+
+  @override
+  int get hashCode => Object.hash(state, district, source, days);
+}
+
+/// Selected water source for filtering
+final selectedSourceProvider = StateProvider<String>((ref) => 'groundwater');
+
 /// Predictions provider
 final predictionsProvider = FutureProvider.family<List<Prediction>, PredictionsQuery>((ref, query) async {
   final repository = ref.watch(waterRepositoryProvider);

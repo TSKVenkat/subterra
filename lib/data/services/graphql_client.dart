@@ -111,6 +111,21 @@ class GraphQLQueries {
     }
   ''';
 
+  /// Query readings by source type (groundwater, reservoir, river)
+  static const String getReadingsBySource = '''
+    query GetReadingsBySource(\$state: String!, \$district: String, \$source: String!, \$days: Int) {
+      readingsBySource(state: \$state, district: \$district, source: \$source, days: \$days) {
+        id
+        stationCode
+        stationName
+        level
+        unit
+        timestamp
+        source
+      }
+    }
+  ''';
+
   static const String getAlerts = '''
     query GetAlerts(\$userId: ID!) {
       alerts(userId: \$userId) {

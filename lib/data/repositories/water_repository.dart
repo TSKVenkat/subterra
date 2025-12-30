@@ -149,6 +149,51 @@ class WaterRepository {
     }
   }
 
+  /// Get water readings by source type (groundwater, reservoir, river)
+  Future<List<WaterReading>> getReadingsBySource({
+    required String state,
+    String? district,
+    required String source,
+    int days = 30,
+  }) async {
+    final cacheKey = 'readingsBySource_${state}_${district ?? 'all'}_${source}_$days';
+    
+    try {
+      final result = await _client.query(
+        QueryOptions(
+          document: gql(GraphQLQueries.getReadingsBySource),
+          variables: {
+            'state': state,
+            'district': district ?? '',
+            'source': source.toUpperCase(),
+            'days': days,
+          },
+          fetchPolicy: FetchPolicy.networkOnly,
+        ),
+      );
+
+      if (result.hasException) {
+        throw result.exception!;
+      }
+
+      final readings = (result.data?['readingsBySource'] as List?)
+          ?.map((json) => WaterReading.fromJson(json))
+          .toList() ?? [];
+
+      await _cacheBox.put(cacheKey, result.data?['readingsBySource']);
+      
+      return readings;
+    } catch (e) {
+      final cached = _cacheBox.get(cacheKey);
+      if (cached != null) {
+        return (cached as List)
+            .map((json) => WaterReading.fromJson(Map<String, dynamic>.from(json)))
+            .toList();
+      }
+      rethrow;
+    }
+  }
+
   /// Get predictions for a station
   Future<List<Prediction>> getPredictions(String stationCode, {int horizon = 7}) async {
     final cacheKey = 'predictions_${stationCode}_$horizon';

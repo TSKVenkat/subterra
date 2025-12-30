@@ -288,8 +288,9 @@ export class WRISService {
         }
 
         const collectionRef = db.collection('water_readings');
-        const batch = db.batch();
+        let batch = db.batch();
         let count = 0;
+        let batchCount = 0;
 
         for (const reading of readings) {
             // Create unique ID: stationCode_timestamp
@@ -306,17 +307,22 @@ export class WRISService {
             }, { merge: true });
 
             count++;
+            batchCount++;
 
             // Firestore batch limit is 500
-            if (count % 499 === 0) {
+            if (batchCount >= 499) {
                 await batch.commit();
                 logger.info(`Committed batch of ${count} readings`);
+                // Create a new batch for the next set of documents
+                batch = db.batch();
+                batchCount = 0;
             }
         }
 
-        // Commit remaining
-        if (count % 499 !== 0) {
+        // Commit remaining documents in the last batch
+        if (batchCount > 0) {
             await batch.commit();
+            logger.info(`Committed final batch of ${batchCount} readings`);
         }
 
         logger.info(`✅ Stored ${count} readings for ${state}/${district} in Firestore`);

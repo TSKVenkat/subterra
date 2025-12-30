@@ -6,7 +6,110 @@ import 'package:flutter_map_marker_cluster/flutter_map_marker_cluster.dart';
 import '../../core/theme/app_themes.dart';
 import '../../core/constants/app_constants.dart';
 import '../../data/providers/water_providers.dart';
+import '../../data/repositories/water_repository.dart';
 import '../../data/models/water_models.dart';
+
+/// Simple station data extracted from readings
+class MapStation {
+  final String code;
+  final String name;
+  final double level;
+  final DateTime timestamp;
+  final String state;
+  final String district;
+
+  MapStation({
+    required this.code,
+    required this.name,
+    required this.level,
+    required this.timestamp,
+    required this.state,
+    required this.district,
+  });
+
+  /// Approximate lat/lng based on state (used when readings don't have coordinates)
+  LatLng get approximateLocation {
+    // Map state names to approximate center coordinates
+    const stateCoords = {
+      'Karnataka': LatLng(12.9716, 77.5946),
+      'Maharashtra': LatLng(19.0760, 72.8777),
+      'Gujarat': LatLng(23.0225, 72.5714),
+      'Tamil Nadu': LatLng(13.0827, 80.2707),
+      'Kerala': LatLng(8.5241, 76.9366),
+      'West Bengal': LatLng(22.5726, 88.3639),
+      'Andhra Pradesh': LatLng(17.6868, 83.2185),
+      'Uttar Pradesh': LatLng(26.8467, 80.9462),
+      'Rajasthan': LatLng(26.9124, 75.7873),
+      'Madhya Pradesh': LatLng(22.7196, 75.8577),
+      'Telangana': LatLng(17.3850, 78.4867),
+      'Delhi': LatLng(28.7041, 77.1025),
+      'Punjab': LatLng(30.9010, 75.8573),
+      'Haryana': LatLng(28.4595, 77.0266),
+      'Bihar': LatLng(25.6093, 85.1376),
+      'Odisha': LatLng(20.2961, 85.8245),
+      'Jharkhand': LatLng(23.3441, 85.3096),
+      'Uttarakhand': LatLng(30.3165, 78.0322),
+      'Chhattisgarh': LatLng(21.2514, 81.6296),
+      'Assam': LatLng(26.1445, 91.7362),
+      'Nagaland': LatLng(25.6751, 94.1086),
+      'Meghalaya': LatLng(25.5788, 91.8933),
+    };
+    
+    // Add small random offset based on station code hash to spread markers
+    final base = stateCoords[state] ?? const LatLng(20.5937, 78.9629);
+    final offset = (code.hashCode % 100) / 1000.0;
+    return LatLng(base.latitude + offset, base.longitude + offset);
+  }
+}
+
+/// Provider to fetch readings from multiple states for the map
+final mapReadingsProvider = FutureProvider<List<MapStation>>((ref) async {
+  final repository = ref.watch(waterRepositoryProvider);
+  
+  // Key state/district pairs to fetch
+  const pairs = [
+    ('Karnataka', 'Bangalore Urban'),
+    ('Maharashtra', 'Pune'),
+    ('Gujarat', 'Ahmedabad'),
+    ('Tamil Nadu', 'Chennai'),
+    ('Kerala', 'Thiruvananthapuram'),
+    ('West Bengal', 'Kolkata'),
+    ('Andhra Pradesh', 'Visakhapatnam'),
+    ('Uttar Pradesh', 'Lucknow'),
+    ('Rajasthan', 'Jaipur'),
+    ('Madhya Pradesh', 'Indore'),
+    ('Telangana', 'Hyderabad'),
+    ('Delhi', 'New Delhi'),
+  ];
+  
+  final allStations = <String, MapStation>{};
+  
+  // Fetch readings from multiple states
+  for (final (state, district) in pairs) {
+    try {
+      final readings = await repository.getLatestReadings(state: state, district: district);
+      for (final reading in readings) {
+        // Keep only the latest reading per station
+        if (!allStations.containsKey(reading.stationCode) ||
+            reading.timestamp.isAfter(allStations[reading.stationCode]!.timestamp)) {
+          allStations[reading.stationCode] = MapStation(
+            code: reading.stationCode,
+            name: reading.stationName ?? reading.stationCode,
+            level: reading.level,
+            timestamp: reading.timestamp,
+            state: state,
+            district: district,
+          );
+        }
+      }
+    } catch (e) {
+      // Continue with other states if one fails
+      debugPrint('Failed to fetch $state: $e');
+    }
+  }
+  
+  return allStations.values.toList();
+});
 
 class MapScreen extends ConsumerStatefulWidget {
   const MapScreen({super.key});
@@ -22,13 +125,11 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    
-    // Always fetch ALL stations for the map (not filtered by selected state)
-    final stationsAsync = ref.watch(stationsProvider(const StationsQuery()));
+    final stationsAsync = ref.watch(mapReadingsProvider);
     
     return Scaffold(
       appBar: AppBar(
-        title: const Text('DWLR Stations'),
+        title: const Text('Water Stations'),
         actions: [
           IconButton(
             icon: const Icon(Icons.filter_list),
@@ -43,10 +144,23 @@ class _MapScreenState extends ConsumerState<MapScreen> {
               );
             },
           ),
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            onPressed: () => ref.invalidate(mapReadingsProvider),
+          ),
         ],
       ),
       body: stationsAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              CircularProgressIndicator(),
+              SizedBox(height: 16),
+              Text('Loading stations from all states...'),
+            ],
+          ),
+        ),
         error: (error, stack) => Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -58,7 +172,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
               Text(error.toString(), style: theme.textTheme.bodySmall),
               const SizedBox(height: 16),
               ElevatedButton(
-                onPressed: () => ref.refresh(stationsProvider(const StationsQuery())),
+                onPressed: () => ref.invalidate(mapReadingsProvider),
                 child: const Text('Retry'),
               ),
             ],
@@ -77,7 +191,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     );
   }
 
-  Widget _buildMap(List<Station> stations, ThemeData theme) {
+  Widget _buildMap(List<MapStation> stations, ThemeData theme) {
     return Stack(
       children: [
         FlutterMap(
@@ -87,7 +201,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
               AppConstants.defaultLatitude,
               AppConstants.defaultLongitude,
             ),
-            initialZoom: AppConstants.defaultZoom,
+            initialZoom: 5, // Zoom out to see all of India
             minZoom: 4,
             maxZoom: 18,
           ),
@@ -163,12 +277,12 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     );
   }
 
-  List<Marker> _buildMarkers(List<Station> stations) {
-    return stations.where((s) => s.location.latitude != 0 && s.location.longitude != 0).map((station) {
-      final color = _getStatusColor(station.currentLevel);
+  List<Marker> _buildMarkers(List<MapStation> stations) {
+    return stations.map((station) {
+      final color = _getStatusColor(station.level);
       
       return Marker(
-        point: LatLng(station.location.latitude, station.location.longitude),
+        point: station.approximateLocation,
         width: 40,
         height: 40,
         child: GestureDetector(
@@ -210,24 +324,24 @@ class _MapScreenState extends ConsumerState<MapScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'Water Level',
+              'Water Level (depth)',
               style: theme.textTheme.labelMedium?.copyWith(
                 fontWeight: FontWeight.w600,
               ),
             ),
             const SizedBox(height: 8),
-            _LegendItem(color: AppColors.good, label: 'Good (> -5m)'),
-            _LegendItem(color: AppColors.safe, label: 'Normal (-5 to -10m)'),
-            _LegendItem(color: AppColors.warning, label: 'Warning (-10 to -15m)'),
-            _LegendItem(color: AppColors.critical, label: 'Critical (< -15m)'),
+            _LegendItem(color: AppColors.good, label: 'Shallow (< 5m)'),
+            _LegendItem(color: AppColors.safe, label: 'Normal (5-15m)'),
+            _LegendItem(color: AppColors.warning, label: 'Deep (15-30m)'),
+            _LegendItem(color: AppColors.critical, label: 'Very Deep (> 30m)'),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildStationCard(Station station, ThemeData theme) {
-    final color = _getStatusColor(station.currentLevel);
+  Widget _buildStationCard(MapStation station, ThemeData theme) {
+    final color = _getStatusColor(station.level);
     
     return Card(
       child: Padding(
@@ -282,48 +396,28 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                 Expanded(
                   child: _InfoChip(
                     label: 'Water Level',
-                    value: station.currentLevel != null 
-                        ? '${station.currentLevel!.toStringAsFixed(1)}m' 
-                        : 'Tap Details',
+                    value: '${station.level.toStringAsFixed(1)}m',
                     color: color,
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: _InfoChip(
-                    label: 'Status',
-                    value: station.currentLevel != null 
-                        ? _getLevelStatus(station.currentLevel!) 
-                        : 'Unknown',
-                    color: color,
+                    label: 'Code',
+                    value: station.code.length > 12 
+                        ? '${station.code.substring(0, 12)}...' 
+                        : station.code,
+                    color: AppColors.primary,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      // Navigate to station details
-                      Navigator.of(context).pushNamed('/station', arguments: station);
-                    },
-                    icon: const Icon(Icons.info_outline, size: 18),
-                    label: const Text('Details'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: () {
-                      // Set alert
-                    },
-                    icon: const Icon(Icons.notifications_active, size: 18),
-                    label: const Text('Set Alert'),
-                  ),
-                ),
-              ],
+            const SizedBox(height: 8),
+            Text(
+              'Last updated: ${station.timestamp.day}/${station.timestamp.month}/${station.timestamp.year} ${station.timestamp.hour}:${station.timestamp.minute.toString().padLeft(2, '0')}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: AppColors.textSecondary,
+              ),
             ),
           ],
         ),
@@ -331,19 +425,12 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     );
   }
 
-  Color _getStatusColor(double? level) {
-    if (level == null) return AppColors.primary;
-    if (level < -15) return AppColors.critical;
-    if (level < -10) return AppColors.warning;
-    if (level < -5) return AppColors.safe;
-    return AppColors.good;
-  }
-
-  String _getLevelStatus(double level) {
-    if (level < -15) return 'Critical';
-    if (level < -10) return 'Warning';
-    if (level < -5) return 'Normal';
-    return 'Good';
+  Color _getStatusColor(double level) {
+    final absLevel = level.abs();
+    if (absLevel < 5) return AppColors.good;
+    if (absLevel < 15) return AppColors.safe;
+    if (absLevel < 30) return AppColors.warning;
+    return AppColors.critical;
   }
 
   void _showFilterSheet() {
@@ -365,9 +452,9 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                 spacing: 8,
                 children: [
                   FilterChip(label: const Text('All'), selected: true, onSelected: (_) {}),
-                  FilterChip(label: const Text('Critical'), selected: false, onSelected: (_) {}),
-                  FilterChip(label: const Text('Warning'), selected: false, onSelected: (_) {}),
+                  FilterChip(label: const Text('Shallow'), selected: false, onSelected: (_) {}),
                   FilterChip(label: const Text('Normal'), selected: false, onSelected: (_) {}),
+                  FilterChip(label: const Text('Deep'), selected: false, onSelected: (_) {}),
                 ],
               ),
               const SizedBox(height: 24),

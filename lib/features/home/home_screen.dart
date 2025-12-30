@@ -16,30 +16,64 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
-  // Map states to their main districts for water data
+  // Map states to their main districts for water data (all Indian states & UTs)
   static const stateDistrictMap = {
-    'Maharashtra': 'Pune',
-    'Gujarat': 'Ahmedabad',
-    'Karnataka': 'Bangalore Urban',
-    'Tamil Nadu': 'Chennai',
-    'Rajasthan': 'Udaipur',
-    'Uttar Pradesh': 'Lucknow',
-    'Madhya Pradesh': 'Indore',
-    'West Bengal': 'Kolkata',
+    // States
     'Andhra Pradesh': 'Visakhapatnam',
+    'Arunachal Pradesh': 'Papum Pare',
+    'Assam': 'Kamrup Metropolitan',
+    'Bihar': 'Patna',
+    'Chhattisgarh': 'Raipur',
+    'Goa': 'North Goa',
+    'Gujarat': 'Ahmedabad',
+    'Haryana': 'Gurugram',
+    'Himachal Pradesh': 'Shimla',
+    'Jharkhand': 'Ranchi',
+    'Karnataka': 'Bangalore Urban',
     'Kerala': 'Thiruvananthapuram',
+    'Madhya Pradesh': 'Indore',
+    'Maharashtra': 'Pune',
+    'Manipur': 'Imphal West',
+    'Meghalaya': 'East Khasi Hills',
+    'Mizoram': 'Aizawl',
+    'Nagaland': 'Kohima',
+    'Odisha': 'Khordha',
+    'Punjab': 'Ludhiana',
+    'Rajasthan': 'Jaipur',
+    'Sikkim': 'East Sikkim',
+    'Tamil Nadu': 'Chennai',
+    'Telangana': 'Hyderabad',
+    'Tripura': 'West Tripura',
+    'Uttar Pradesh': 'Lucknow',
+    'Uttarakhand': 'Dehradun',
+    'West Bengal': 'Kolkata',
+    // Union Territories
+    'Delhi': 'New Delhi',
+    'Chandigarh': 'Chandigarh',
+    'Puducherry': 'Puducherry',
+    'Jammu and Kashmir': 'Srinagar',
+    'Ladakh': 'Leh',
   };
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final selectedState = ref.watch(selectedStateProvider);
-    final stationsAsync = ref.watch(stationsProvider(StationsQuery(state: selectedState.isEmpty ? null : selectedState)));
+    final selectedSource = ref.watch(selectedSourceProvider);
     
     // Use selected state or default to Maharashtra, get corresponding district
     final readingsState = selectedState.isEmpty ? 'Maharashtra' : selectedState;
     final readingsDistrict = stateDistrictMap[readingsState] ?? '';
-    final readingsAsync = ref.watch(latestReadingsProvider(LatestReadingsQuery(readingsState, district: readingsDistrict)));
+    
+    // Use readingsBySource provider with selected source
+    final readingsAsync = ref.watch(readingsBySourceProvider(
+      SourceReadingsQuery(
+        state: readingsState,
+        district: readingsDistrict,
+        source: selectedSource,
+        days: 7,
+      ),
+    ));
     
     return Scaffold(
       appBar: AppBar(
@@ -48,16 +82,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: () {
-              ref.invalidate(stationsProvider(StationsQuery(state: selectedState.isEmpty ? null : selectedState)));
-              ref.invalidate(latestReadingsProvider(LatestReadingsQuery(readingsState, district: readingsDistrict)));
+              ref.invalidate(readingsBySourceProvider(
+                SourceReadingsQuery(
+                  state: readingsState,
+                  district: readingsDistrict,
+                  source: selectedSource,
+                  days: 7,
+                ),
+              ));
             },
           ),
         ],
       ),
       body: RefreshIndicator(
         onRefresh: () async {
-          ref.invalidate(stationsProvider(StationsQuery(state: selectedState.isEmpty ? null : selectedState)));
-          ref.invalidate(latestReadingsProvider(LatestReadingsQuery(readingsState, district: readingsDistrict)));
+          ref.invalidate(readingsBySourceProvider(
+            SourceReadingsQuery(
+              state: readingsState,
+              district: readingsDistrict,
+              source: selectedSource,
+              days: 7,
+            ),
+          ));
         },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -67,6 +113,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             children: [
               // State selector
               _buildStateSelector(theme),
+              
+              const SizedBox(height: 12),
+              
+              // Source selector (Groundwater/Reservoir/River)
+              _buildSourceSelector(theme, selectedSource),
               
               const SizedBox(height: 20),
               
@@ -80,17 +131,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       children: [
                         const Icon(Icons.error_outline, color: AppColors.critical),
                         const SizedBox(height: 8),
-                        Text('Failed to load readings: ${error.toString().substring(0, 50)}...', style: theme.textTheme.bodySmall),
+                        Text('Failed to load readings: ${error.toString().length > 50 ? '${error.toString().substring(0, 50)}...' : error}', style: theme.textTheme.bodySmall),
                         const SizedBox(height: 8),
                         ElevatedButton(
-                          onPressed: () => ref.invalidate(latestReadingsProvider(LatestReadingsQuery(readingsState))),
+                          onPressed: () => ref.invalidate(readingsBySourceProvider(
+                            SourceReadingsQuery(state: readingsState, source: selectedSource, days: 7),
+                          )),
                           child: const Text('Retry'),
                         ),
                       ],
                     ),
                   ),
                 ),
-                data: (readings) => _buildQuickStatsFromReadings(theme, readings, stationsAsync),
+                data: (readings) => _buildQuickStatsFromReadings(theme, readings),
               ),
               
               const SizedBox(height: 24),
@@ -104,11 +157,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               
               const SizedBox(height: 24),
               
-              // Station list summary
-              stationsAsync.when(
+              // Station list summary - extracted from readings data
+              readingsAsync.when(
                 loading: () => const SizedBox.shrink(),
                 error: (_, __) => const SizedBox.shrink(),
-                data: (stations) => _buildStationSummary(theme, stations),
+                data: (readings) => _buildStationSummaryFromReadings(theme, readings),
               ),
               
               const SizedBox(height: 24),
@@ -122,8 +175,44 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
+  Widget _buildSourceSelector(ThemeData theme, String selectedSource) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          _SourceChip(
+            label: 'Groundwater',
+            icon: Icons.water_drop,
+            isSelected: selectedSource == 'groundwater',
+            color: const Color(0xFF2196F3),
+            onTap: () => ref.read(selectedSourceProvider.notifier).state = 'groundwater',
+          ),
+          const SizedBox(width: 8),
+          _SourceChip(
+            label: 'Reservoir',
+            icon: Icons.water,
+            isSelected: selectedSource == 'reservoir',
+            color: const Color(0xFF4CAF50),
+            onTap: () => ref.read(selectedSourceProvider.notifier).state = 'reservoir',
+          ),
+          const SizedBox(width: 8),
+          _SourceChip(
+            label: 'River',
+            icon: Icons.waves,
+            isSelected: selectedSource == 'river',
+            color: const Color(0xFF00BCD4),
+            onTap: () => ref.read(selectedSourceProvider.notifier).state = 'river',
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildStateSelector(ThemeData theme) {
     final selectedState = ref.watch(selectedStateProvider);
+    
+    // Generate sorted state list from the map
+    final stateList = stateDistrictMap.keys.toList()..sort();
     
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -136,18 +225,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           value: selectedState.isEmpty ? 'ALL' : selectedState,
           isExpanded: true,
           icon: const Icon(Icons.keyboard_arrow_down),
-          items: const [
-            DropdownMenuItem(value: 'ALL', child: Text('All States')),
-            DropdownMenuItem(value: 'Maharashtra', child: Text('Maharashtra')),
-            DropdownMenuItem(value: 'Gujarat', child: Text('Gujarat')),
-            DropdownMenuItem(value: 'Karnataka', child: Text('Karnataka')),
-            DropdownMenuItem(value: 'Tamil Nadu', child: Text('Tamil Nadu')),
-            DropdownMenuItem(value: 'Rajasthan', child: Text('Rajasthan')),
-            DropdownMenuItem(value: 'Uttar Pradesh', child: Text('Uttar Pradesh')),
-            DropdownMenuItem(value: 'Madhya Pradesh', child: Text('Madhya Pradesh')),
-            DropdownMenuItem(value: 'West Bengal', child: Text('West Bengal')),
-            DropdownMenuItem(value: 'Andhra Pradesh', child: Text('Andhra Pradesh')),
-            DropdownMenuItem(value: 'Kerala', child: Text('Kerala')),
+          menuMaxHeight: 400, // Allow scrolling for many states
+          items: [
+            const DropdownMenuItem(value: 'ALL', child: Text('All States')),
+            ...stateList.map((state) => DropdownMenuItem(
+              value: state,
+              child: Text(state),
+            )),
           ],
           onChanged: (value) {
             if (value != null) {
@@ -203,7 +287,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  Widget _buildQuickStatsFromReadings(ThemeData theme, List<WaterReading> readings, AsyncValue<List<Station>> stationsAsync) {
+  Widget _buildQuickStatsFromReadings(ThemeData theme, List<WaterReading> readings) {
     // Calculate real stats from water readings
     final uniqueStations = readings.map((r) => r.stationCode).toSet().length;
     final totalReadings = readings.length;
@@ -213,21 +297,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ? 0.0 
         : readings.map((r) => r.level.abs()).reduce((a, b) => a + b) / readings.length;
     
-    // Count critical (very shallow or very deep water levels)
-    final criticalCount = readings.where((r) => r.level.abs() > 10).length;
-    
-    final stationCount = stationsAsync.when(
-      data: (s) => s.length,
-      loading: () => uniqueStations,
-      error: (_, __) => uniqueStations,
-    );
-    
     return Row(
       children: [
         Expanded(
           child: _StatCard(
             title: 'Stations',
-            value: '$stationCount',
+            value: '$uniqueStations',
             icon: Icons.sensors,
             color: AppColors.primary,
           ),
@@ -271,6 +346,58 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     // Get unique station names
     final stationNames = readings.map((r) => r.stationName ?? r.stationCode).toSet().take(3).join(', ');
+
+    // Calculate time-based min/max for proper spacing
+    double minX = 0;
+    double maxX = 0;
+    double minY = 0;
+    double maxY = 10;
+    Duration timeRange = Duration.zero;
+    
+    if (chartData.isNotEmpty) {
+      minX = chartData.first.timestamp.millisecondsSinceEpoch.toDouble();
+      maxX = chartData.last.timestamp.millisecondsSinceEpoch.toDouble();
+      timeRange = Duration(milliseconds: (maxX - minX).toInt());
+      
+      // Ensure there's at least some range for the chart
+      if (maxX == minX) {
+        maxX = minX + 3600000; // Add 1 hour if all same timestamp
+        timeRange = const Duration(hours: 1);
+      }
+      
+      // Calculate Y range from data
+      final levels = chartData.map((r) => r.level.abs()).toList();
+      minY = levels.reduce((a, b) => a < b ? a : b);
+      maxY = levels.reduce((a, b) => a > b ? a : b);
+      
+      // Add 10% padding to Y range
+      final yPadding = (maxY - minY) * 0.1;
+      minY = (minY - yPadding).clamp(0, double.infinity);
+      maxY = maxY + yPadding;
+      
+      // Ensure minimum range
+      if (maxY - minY < 1) {
+        minY = minY - 0.5;
+        maxY = maxY + 0.5;
+      }
+    }
+
+    // Determine smart label format based on time range
+    String formatTimeLabel(DateTime dt) {
+      if (timeRange.inDays > 7) {
+        // Show date only for multi-week data
+        return '${dt.day}/${dt.month}';
+      } else if (timeRange.inDays > 1) {
+        // Show day and hour for multi-day data
+        return '${dt.day}/${dt.month}\n${dt.hour}:00';
+      } else if (timeRange.inHours > 6) {
+        // Show hour and minute for same-day data
+        return '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+      } else {
+        // Show precise time for short intervals
+        return '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+      }
+    }
 
     return Card(
       child: Padding(
@@ -336,7 +463,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         gridData: FlGridData(
                           show: true,
                           drawVerticalLine: false,
-                          horizontalInterval: 10,
+                          horizontalInterval: ((maxY - minY) / 4).clamp(1, 100),
                           getDrawingHorizontalLine: (value) => FlLine(
                             color: AppColors.textSecondary.withOpacity(0.2),
                             strokeWidth: 1,
@@ -346,20 +473,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           bottomTitles: AxisTitles(
                             sideTitles: SideTitles(
                               showTitles: true,
-                              reservedSize: 30,
-                              interval: chartData.length > 5 ? (chartData.length / 5).ceil().toDouble() : 1,
+                              reservedSize: 40,
+                              interval: (maxX - minX) / 4, // Show ~5 labels
                               getTitlesWidget: (value, meta) {
-                                final index = value.toInt();
-                                if (index < 0 || index >= chartData.length) return const SizedBox.shrink();
-                                // Only show labels at intervals
-                                if (chartData.length > 5 && index % (chartData.length ~/ 5) != 0) {
+                                // Skip if outside bounds
+                                if (value < minX || value > maxX) {
                                   return const SizedBox.shrink();
                                 }
-                                final date = chartData[index].timestamp;
+                                final dateTime = DateTime.fromMillisecondsSinceEpoch(value.toInt());
                                 return Padding(
-                                  padding: const EdgeInsets.only(top: 4),
+                                  padding: const EdgeInsets.only(top: 8),
                                   child: Text(
-                                    '${date.day}/${date.month}\n${date.hour}:00',
+                                    formatTimeLabel(dateTime),
                                     style: const TextStyle(fontSize: 8),
                                     textAlign: TextAlign.center,
                                   ),
@@ -370,27 +495,47 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           leftTitles: AxisTitles(
                             sideTitles: SideTitles(
                               showTitles: true,
-                              reservedSize: 40,
-                              getTitlesWidget: (value, meta) => Text(
-                                '${value.toStringAsFixed(0)}m',
-                                style: const TextStyle(fontSize: 10),
-                              ),
+                              reservedSize: 45,
+                              interval: ((maxY - minY) / 4).clamp(1, 100),
+                              getTitlesWidget: (value, meta) {
+                                if (value < minY || value > maxY) {
+                                  return const SizedBox.shrink();
+                                }
+                                return Text(
+                                  '${value.toStringAsFixed(1)}m',
+                                  style: const TextStyle(fontSize: 9),
+                                );
+                              },
                             ),
                           ),
                           rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
                           topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
                         ),
                         borderData: FlBorderData(show: false),
+                        minX: minX,
+                        maxX: maxX,
+                        minY: minY,
+                        maxY: maxY,
                         lineBarsData: [
                           LineChartBarData(
-                            spots: chartData.asMap().entries.map((e) => 
-                              FlSpot(e.key.toDouble(), e.value.level.abs())
+                            spots: chartData.map((r) => 
+                              FlSpot(r.timestamp.millisecondsSinceEpoch.toDouble(), r.level.abs())
                             ).toList(),
                             isCurved: true,
                             color: AppColors.primary,
-                            barWidth: 3,
+                            barWidth: 2,
                             isStrokeCapRound: true,
-                            dotData: FlDotData(show: chartData.length < 10),
+                            dotData: FlDotData(
+                              show: true,
+                              getDotPainter: (spot, percent, barData, index) {
+                                return FlDotCirclePainter(
+                                  radius: 3,
+                                  color: AppColors.primary,
+                                  strokeWidth: 1,
+                                  strokeColor: Colors.white,
+                                );
+                              },
+                            ),
                             belowBarData: BarAreaData(
                               show: true,
                               color: AppColors.primary.withOpacity(0.1),
@@ -400,10 +545,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         lineTouchData: LineTouchData(
                           touchTooltipData: LineTouchTooltipData(
                             getTooltipItems: (touchedSpots) => touchedSpots.map((spot) {
-                              final reading = chartData[spot.x.toInt()];
+                              // Find the reading by timestamp
+                              final timestamp = spot.x.toInt();
+                              final reading = chartData.firstWhere(
+                                (r) => r.timestamp.millisecondsSinceEpoch == timestamp,
+                                orElse: () => chartData.first,
+                              );
+                              final dt = DateTime.fromMillisecondsSinceEpoch(timestamp);
                               return LineTooltipItem(
-                                '${reading.level.toStringAsFixed(2)}m\n${reading.stationName ?? reading.stationCode}',
-                                const TextStyle(color: Colors.white, fontSize: 12),
+                                '${reading.level.toStringAsFixed(2)}m\n${reading.stationName ?? reading.stationCode}\n${dt.day}/${dt.month} ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}',
+                                const TextStyle(color: Colors.white, fontSize: 11),
                               );
                             }).toList(),
                           ),
@@ -490,6 +641,104 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               },
               icon: const Icon(Icons.map),
               label: Text('View all ${stations.length} stations on map'),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// Build station summary from readings data
+  /// Extracts unique stations from the readings and displays them
+  Widget _buildStationSummaryFromReadings(ThemeData theme, List<WaterReading> readings) {
+    if (readings.isEmpty) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Center(
+            child: Column(
+              children: [
+                Icon(Icons.info_outline, size: 48, color: AppColors.textSecondary),
+                const SizedBox(height: 12),
+                Text(
+                  'No stations found for selected state',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    
+    // Extract unique stations with their latest reading
+    final Map<String, WaterReading> uniqueStations = {};
+    for (final reading in readings) {
+      final key = reading.stationCode;
+      if (!uniqueStations.containsKey(key) || 
+          reading.timestamp.isAfter(uniqueStations[key]!.timestamp)) {
+        uniqueStations[key] = reading;
+      }
+    }
+    
+    final stationList = uniqueStations.values.toList()
+      ..sort((a, b) => (a.stationName ?? a.stationCode).compareTo(b.stationName ?? b.stationCode));
+    
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Stations (${stationList.length})',
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 8),
+        ...stationList.take(5).map((reading) => Card(
+          margin: const EdgeInsets.only(bottom: 8),
+          child: ListTile(
+            leading: CircleAvatar(
+              backgroundColor: AppColors.primary.withOpacity(0.1),
+              child: const Icon(Icons.water_drop, color: AppColors.primary),
+            ),
+            title: Text(
+              reading.stationName ?? reading.stationCode,
+              style: const TextStyle(fontWeight: FontWeight.w500),
+            ),
+            subtitle: Text(
+              'Code: ${reading.stationCode}',
+              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            ),
+            trailing: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  '${reading.level.toStringAsFixed(1)}m',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.primary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${reading.timestamp.day}/${reading.timestamp.month} ${reading.timestamp.hour.toString().padLeft(2, '0')}:${reading.timestamp.minute.toString().padLeft(2, '0')}',
+                  style: TextStyle(fontSize: 10, color: AppColors.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        )),
+        if (stationList.length > 5)
+          Center(
+            child: TextButton.icon(
+              onPressed: () {
+                // Navigate to map tab (index 1)
+                MainNavigationScreen.switchToTab(context, 1);
+              },
+              icon: const Icon(Icons.map),
+              label: Text('View all ${stationList.length} stations on map'),
             ),
           ),
       ],
