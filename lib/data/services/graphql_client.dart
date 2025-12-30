@@ -193,6 +193,15 @@ class GraphQLMutations {
     }
   ''';
 
+  static const String updateAlert = '''
+    mutation UpdateAlert(\$id: ID!, \$active: Boolean!) {
+      updateAlert(id: \$id, active: \$active) {
+        id
+        active
+      }
+    }
+  ''';
+
   static const String deleteAlert = '''
     mutation DeleteAlert(\$id: ID!) {
       deleteAlert(id: \$id)

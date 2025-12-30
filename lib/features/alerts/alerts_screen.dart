@@ -243,7 +243,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
                 pushEnabled: true,
                 active: alert.active,
                 onToggle: (value) => _toggleAlert(alert.id, value),
-                onEdit: () {}, // TODO: Implement edit
+                onEdit: () => _showEditSubscription(alert),
                 onDelete: () => _deleteAlert(alert.id),
               )).toList(),
             );
@@ -254,14 +254,24 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
   }
 
   void _toggleAlert(String alertId, bool active) async {
-    // TODO: Implement updateAlert mutation
+    try {
+      final repository = ref.read(alertRepositoryProvider);
+      await repository.updateAlert(alertId, active);
+      ref.invalidate(currentUserAlertsProvider);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error updating alert: $e')),
+        );
+      }
+    }
   }
 
-  void _showCreateAlertSheet() {
+  void _showCreateAlertSheet({Alert? editAlert}) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (context) => const _CreateAlertSheet(),
+      builder: (context) => _CreateAlertSheet(editAlert: editAlert),
     );
   }
 
@@ -269,8 +279,8 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
     // Show alert details
   }
 
-  void _showEditSubscription(Map<String, dynamic> sub) {
-    // Edit subscription
+  void _showEditSubscription(Alert alert) {
+    _showCreateAlertSheet(editAlert: alert);
   }
 
   void _confirmDelete(Map<String, dynamic> sub) {
@@ -525,7 +535,9 @@ class _SubscriptionCard extends StatelessWidget {
 }
 
 class _CreateAlertSheet extends ConsumerStatefulWidget {
-  const _CreateAlertSheet();
+  final Alert? editAlert;
+  
+  const _CreateAlertSheet({this.editAlert});
 
   @override
   ConsumerState<_CreateAlertSheet> createState() => _CreateAlertSheetState();
@@ -540,6 +552,19 @@ class _CreateAlertSheetState extends ConsumerState<_CreateAlertSheet> {
   bool _isLoading = false;
   bool _pushEnabled = true;
   bool _smsEnabled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.editAlert != null) {
+      final alert = widget.editAlert!;
+      _selectedState = alert.state;
+      _selectedDistrict = alert.district;
+      _alertType = alert.alertType;
+      _thresholdController.text = alert.threshold.toString();
+      // Note: SMS/Push preferences are not yet in Alert model, defaulting
+    }
+  }
 
   @override
   void dispose() {
@@ -562,7 +587,7 @@ class _CreateAlertSheetState extends ConsumerState<_CreateAlertSheet> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Create Alert',
+                widget.editAlert != null ? 'Edit Alert' : 'Create Alert',
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 16),
@@ -687,7 +712,7 @@ class _CreateAlertSheetState extends ConsumerState<_CreateAlertSheet> {
                           width: 20, 
                           child: CircularProgressIndicator(strokeWidth: 2)
                         )
-                      : const Text('Create Alert'),
+                      : Text(widget.editAlert != null ? 'Update Alert' : 'Create Alert'),
                 ),
               ),
             ],
@@ -708,6 +733,11 @@ class _CreateAlertSheetState extends ConsumerState<_CreateAlertSheet> {
       
       final repository = ref.read(alertRepositoryProvider);
       
+      // If editing, delete old alert first
+      if (widget.editAlert != null) {
+        await repository.deleteAlert(widget.editAlert!.id);
+      }
+      
       await repository.createAlert(userId, {
         'state': _selectedState,
         'district': _selectedDistrict,
@@ -721,7 +751,7 @@ class _CreateAlertSheetState extends ConsumerState<_CreateAlertSheet> {
       if (mounted) {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Alert created successfully')),
+          SnackBar(content: Text(widget.editAlert != null ? 'Alert updated' : 'Alert created successfully')),
         );
       }
     } catch (e) {

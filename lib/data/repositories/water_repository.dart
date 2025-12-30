@@ -372,6 +372,25 @@ class AlertRepository {
     return Alert.fromJson(result.data?['createAlert']);
   }
 
+  /// Update alert status
+  Future<Alert> updateAlert(String alertId, bool active) async {
+    final result = await _client.mutate(
+      MutationOptions(
+        document: gql(GraphQLMutations.updateAlert),
+        variables: {
+          'id': alertId,
+          'active': active,
+        },
+      ),
+    );
+
+    if (result.hasException) {
+      throw result.exception!;
+    }
+
+    return Alert.fromJson(result.data?['updateAlert']);
+  }
+
   /// Delete an alert
   Future<bool> deleteAlert(String alertId) async {
     final result = await _client.mutate(
