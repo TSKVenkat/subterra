@@ -297,7 +297,14 @@ export class WRISService {
             const timestamp = reading.timestamp instanceof Date
                 ? reading.timestamp.getTime()
                 : new Date(reading.timestamp).getTime();
-            const docId = `${reading.stationCode || reading.stationName}_${timestamp}`;
+
+            // Sanitize station code to remove characters that break Firestore paths
+            const sanitizedCode = (reading.stationCode || reading.stationName || 'unknown')
+                .replace(/\//g, '_')  // Replace / with _
+                .replace(/\s+/g, '_') // Replace spaces with _
+                .replace(/[.#$\[\]]/g, '_'); // Replace other invalid chars
+
+            const docId = `${sanitizedCode}_${timestamp}`;
 
             const docRef = collectionRef.doc(docId);
             batch.set(docRef, {

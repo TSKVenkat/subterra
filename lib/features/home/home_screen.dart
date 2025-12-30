@@ -16,7 +16,7 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
-  // Map states to their main districts for water data (all Indian states & UTs)
+  // Map states to their main districts for GROUNDWATER data (urban centers)
   static const stateDistrictMap = {
     // States
     'Andhra Pradesh': 'Visakhapatnam',
@@ -55,15 +55,66 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     'Ladakh': 'Leh',
   };
 
+  // Districts with RIVER stations (CWC - near major rivers)
+  static const riverDistrictMap = {
+    'Karnataka': 'Mysore',       // Cauvery
+    'Maharashtra': 'Nasik',       // Godavari
+    'Andhra Pradesh': 'Vijayawada', // Krishna
+    'Tamil Nadu': 'Thanjavur',    // Cauvery delta
+    'Uttar Pradesh': 'Varanasi',  // Ganga
+    'Bihar': 'Bhagalpur',         // Ganga
+    'West Bengal': 'Murshidabad', // Ganga
+    'Gujarat': 'Bharuch',         // Narmada
+    'Madhya Pradesh': 'Jabalpur', // Narmada
+    'Rajasthan': 'Kota',          // Chambal
+    'Telangana': 'Khammam',       // Godavari
+    'Odisha': 'Cuttack',          // Mahanadi
+    'Jharkhand': 'Dhanbad',       // Damodar
+    'Chhattisgarh': 'Bilaspur',   // Mahanadi
+    'Punjab': 'Jalandhar',        // Beas
+    'Haryana': 'Karnal',          // Yamuna
+    'Uttarakhand': 'Haridwar',    // Ganga
+    'Assam': 'Dibrugarh',         // Brahmaputra
+  };
+
+  // Districts with RESERVOIR stations (major dams)  
+  static const reservoirDistrictMap = {
+    'Karnataka': 'Mandya',        // KRS Dam
+    'Maharashtra': 'Aurangabad',  // Jayakwadi Dam
+    'Andhra Pradesh': 'Kurnool',  // Srisailam
+    'Tamil Nadu': 'Salem',        // Mettur Dam
+    'Gujarat': 'Sabarkantha',     // Dharoi Dam
+    'Madhya Pradesh': 'Hoshangabad', // Tawa Dam
+    'Rajasthan': 'Udaipur',       // Rana Pratap Sagar
+    'Telangana': 'Nalgonda',      // Nagarjuna Sagar
+    'Odisha': 'Sambalpur',        // Hirakud
+    'Jharkhand': 'Hazaribagh',    // Maithon
+    'Kerala': 'Idukki',           // Idukki Dam
+    'Punjab': 'Ropar',            // Bhakra-Nangal
+  };
+
+  /// Get district for a source type
+  String getDistrictForSource(String state, String source) {
+    if (source == 'river') {
+      return riverDistrictMap[state] ?? stateDistrictMap[state] ?? '';
+    } else if (source == 'reservoir') {
+      return reservoirDistrictMap[state] ?? stateDistrictMap[state] ?? '';
+    }
+    return stateDistrictMap[state] ?? '';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final selectedState = ref.watch(selectedStateProvider);
     final selectedSource = ref.watch(selectedSourceProvider);
     
-    // Use selected state or default to Maharashtra, get corresponding district
+    // Use selected state or default to Maharashtra
     final readingsState = selectedState.isEmpty ? 'Maharashtra' : selectedState;
-    final readingsDistrict = stateDistrictMap[readingsState] ?? '';
+    
+    // Get the appropriate district based on source type
+    // River/reservoir data is in different districts than groundwater
+    final readingsDistrict = getDistrictForSource(readingsState, selectedSource);
     
     // Use readingsBySource provider with selected source
     final readingsAsync = ref.watch(readingsBySourceProvider(
@@ -866,6 +917,60 @@ class _ActionButton extends StatelessWidget {
               label,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SourceChip extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool isSelected;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _SourceChip({
+    required this.label,
+    required this.icon,
+    required this.isSelected,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: isSelected ? color : color.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: color,
+            width: isSelected ? 2 : 1,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 18,
+              color: isSelected ? Colors.white : color,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: isSelected ? Colors.white : color,
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
               ),
             ),
           ],
