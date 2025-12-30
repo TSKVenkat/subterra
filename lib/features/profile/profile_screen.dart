@@ -6,6 +6,8 @@ import '../../core/theme/app_themes.dart';
 import '../../core/constants/app_constants.dart';
 import '../../data/providers/role_provider.dart';
 import '../../data/providers/water_providers.dart';
+import 'help_support_screen.dart';
+import 'privacy_policy_screen.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -159,13 +161,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           theme,
                           icon: Icons.help_outline,
                           title: 'Help & Support',
-                          onTap: () {},
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => const HelpSupportScreen()),
+                          ),
                         ),
                         _buildActionTile(
                           theme,
                           icon: Icons.privacy_tip_outlined,
                           title: 'Privacy Policy',
-                          onTap: () {},
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => const PrivacyPolicyScreen()),
+                          ),
                         ),
                         _buildActionTile(
                           theme,

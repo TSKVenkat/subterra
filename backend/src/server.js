@@ -1,6 +1,6 @@
+import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import { createHandler } from 'graphql-http/lib/use/express';
 import { schema } from './graphql/schema.js';
 import { resolvers } from './graphql/resolvers.js';
@@ -9,7 +9,7 @@ import { initializeRedis } from './config/redis.js';
 import { CronManager } from './services/cronManager.js';
 import { logger } from './utils/logger.js';
 
-dotenv.config();
+
 
 const app = express();
 const PORT = process.env.PORT || 5000;
