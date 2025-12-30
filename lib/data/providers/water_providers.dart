@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart'; // For StateProvider in Riverpod 3.x
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../models/water_models.dart';
 import '../repositories/water_repository.dart';
 import '../services/location_service.dart';
@@ -241,7 +242,7 @@ final alertsProvider = FutureProvider.family<List<Alert>, String>((ref, userId) 
 });
 
 /// User ID provider (will be set after authentication)
-final userIdProvider = StateProvider<String?>((ref) => null);
+final userIdProvider = StateProvider<String?>((ref) => FirebaseAuth.instance.currentUser?.uid);
 
 /// Current user alerts
 final currentUserAlertsProvider = FutureProvider<List<Alert>>((ref) async {

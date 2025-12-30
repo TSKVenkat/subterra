@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_themes.dart';
+import '../../core/constants/app_constants.dart';
+import '../../data/providers/water_providers.dart';
+import '../../data/repositories/water_repository.dart';
+import '../../data/models/water_models.dart';
 
 class AlertsScreen extends ConsumerStatefulWidget {
   const AlertsScreen({super.key});
@@ -57,114 +61,104 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
   }
 
   Widget _buildActiveAlerts(ThemeData theme) {
-    final alerts = [
-      {
-        'title': 'Critical level in Ludhiana',
-        'message': 'Water level dropped below -15m threshold',
-        'time': '2 hours ago',
-        'severity': 'critical',
-        'read': false,
-      },
-      {
-        'title': 'Warning in Amritsar district',
-        'message': 'Approaching critical threshold (-12.3m)',
-        'time': '5 hours ago',
-        'severity': 'warning',
-        'read': false,
-      },
-      {
-        'title': 'Prediction: Karnal at risk',
-        'message': 'AI predicts critical levels in 14 days',
-        'time': '1 day ago',
-        'severity': 'prediction',
-        'read': true,
-      },
-      {
-        'title': 'Recharge opportunity',
-        'message': 'Heavy rainfall expected - prepare harvesting',
-        'time': '2 days ago',
-        'severity': 'info',
-        'read': true,
-      },
-    ];
-
-    if (alerts.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.notifications_off_outlined,
-              size: 64,
-              color: AppColors.textSecondary,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'No active alerts',
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: AppColors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Set up alerts to get notified about water level changes',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: AppColors.textSecondary,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      );
-    }
-
-    return ListView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: alerts.length,
-      itemBuilder: (context, index) {
-        final alert = alerts[index];
-        return _AlertCard(
-          title: alert['title'] as String,
-          message: alert['message'] as String,
-          time: alert['time'] as String,
-          severity: alert['severity'] as String,
-          read: alert['read'] as bool,
-          onTap: () => _showAlertDetails(alert),
-          onDismiss: () {
-            // Mark as read
+    // Use real alerts from the API if user is logged in
+    final alertsAsync = ref.watch(currentUserAlertsProvider);
+    
+    return alertsAsync.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (error, _) => _buildEmptyAlerts(theme, 'Error loading alerts'),
+      data: (alerts) {
+        if (alerts.isEmpty) {
+          return _buildEmptyAlerts(theme, 'No active alerts');
+        }
+        
+        return ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: alerts.length,
+          itemBuilder: (context, index) {
+            final alert = alerts[index];
+            return _AlertCard(
+              title: '${alert.alertType} Alert - ${alert.state}',
+              message: alert.district != null 
+                  ? 'Monitoring ${alert.district} at ${alert.threshold}m threshold'
+                  : 'State-wide monitoring at ${alert.threshold}m threshold',
+              time: _formatTime(alert.lastTriggered ?? alert.createdAt),
+              severity: alert.alertType.toLowerCase(),
+              read: !alert.active,
+              onTap: () => _showAlertDetails({'alert': alert}),
+              onDismiss: () => _deleteAlert(alert.id),
+            );
           },
         );
       },
     );
   }
 
+  Widget _buildEmptyAlerts(ThemeData theme, String message) {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.notifications_off_outlined,
+            size: 64,
+            color: AppColors.textSecondary,
+          ),
+          const SizedBox(height: 16),
+          Text(
+            message,
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: AppColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Set up alerts to get notified about water level changes',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: AppColors.textSecondary,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 16),
+          ElevatedButton.icon(
+            onPressed: _showCreateAlertSheet,
+            icon: const Icon(Icons.add),
+            label: const Text('Create Alert'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatTime(DateTime? time) {
+    if (time == null) return 'Unknown';
+    final diff = DateTime.now().difference(time);
+    if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
+    if (diff.inHours < 24) return '${diff.inHours} hours ago';
+    return '${diff.inDays} days ago';
+  }
+
+  void _deleteAlert(String alertId) async {
+    try {
+      final repository = ref.read(alertRepositoryProvider);
+      await repository.deleteAlert(alertId);
+      ref.invalidate(currentUserAlertsProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Alert deleted')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: ${e.toString()}')),
+        );
+      }
+    }
+  }
+
   Widget _buildSubscriptions(ThemeData theme) {
-    final subscriptions = [
-      {
-        'name': 'Punjab - All Districts',
-        'type': 'State-wide',
-        'threshold': -10.0,
-        'sms': true,
-        'push': true,
-        'active': true,
-      },
-      {
-        'name': 'Ludhiana DWLR',
-        'type': 'Station',
-        'threshold': -12.0,
-        'sms': true,
-        'push': true,
-        'active': true,
-      },
-      {
-        'name': 'Rajasthan Critical',
-        'type': 'State-wide',
-        'threshold': -15.0,
-        'sms': false,
-        'push': true,
-        'active': false,
-      },
-    ];
+    final alertsAsync = ref.watch(currentUserAlertsProvider);
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -205,7 +199,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
                   ),
                 ),
                 Switch(
-                  value: true,
+                  value: true, // TODO: Wire to SMS subscription status
                   onChanged: (value) {},
                 ),
               ],
@@ -224,103 +218,50 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
         
         const SizedBox(height: 8),
         
-        ...subscriptions.map((sub) => _SubscriptionCard(
-          name: sub['name'] as String,
-          type: sub['type'] as String,
-          threshold: sub['threshold'] as double,
-          smsEnabled: sub['sms'] as bool,
-          pushEnabled: sub['push'] as bool,
-          active: sub['active'] as bool,
-          onToggle: (value) {},
-          onEdit: () => _showEditSubscription(sub),
-          onDelete: () => _confirmDelete(sub),
-        )),
+        alertsAsync.when(
+          loading: () => const Center(child: Padding(
+            padding: EdgeInsets.all(16.0),
+            child: CircularProgressIndicator(),
+          )),
+          error: (error, _) => Text('Error: $error'),
+          data: (alerts) {
+            if (alerts.isEmpty) {
+              return const Padding(
+                padding: EdgeInsets.all(16.0),
+                child: Text('No subscriptions yet'),
+              );
+            }
+            
+            return Column(
+              children: alerts.map((alert) => _SubscriptionCard(
+                name: alert.district != null 
+                    ? '${alert.district}, ${alert.state}' 
+                    : '${alert.state} (State-wide)',
+                type: alert.district != null ? 'District' : 'State-wide',
+                threshold: alert.threshold,
+                smsEnabled: false, // TODO: Add to Alert model
+                pushEnabled: true,
+                active: alert.active,
+                onToggle: (value) => _toggleAlert(alert.id, value),
+                onEdit: () {}, // TODO: Implement edit
+                onDelete: () => _deleteAlert(alert.id),
+              )).toList(),
+            );
+          },
+        ),
       ],
     );
+  }
+
+  void _toggleAlert(String alertId, bool active) async {
+    // TODO: Implement updateAlert mutation
   }
 
   void _showCreateAlertSheet() {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (context) {
-        return Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(context).viewInsets.bottom,
-          ),
-          child: Container(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Create Alert',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 16),
-                
-                DropdownButtonFormField<String>(
-                  decoration: const InputDecoration(
-                    labelText: 'State',
-                  ),
-                  items: const [
-                    DropdownMenuItem(value: 'PUNJAB', child: Text('Punjab')),
-                    DropdownMenuItem(value: 'HARYANA', child: Text('Haryana')),
-                    DropdownMenuItem(value: 'RAJASTHAN', child: Text('Rajasthan')),
-                  ],
-                  onChanged: (value) {},
-                ),
-                
-                const SizedBox(height: 16),
-                
-                TextFormField(
-                  decoration: const InputDecoration(
-                    labelText: 'Threshold (meters)',
-                    hintText: 'e.g., -10',
-                  ),
-                  keyboardType: TextInputType.number,
-                ),
-                
-                const SizedBox(height: 16),
-                
-                Row(
-                  children: [
-                    Expanded(
-                      child: CheckboxListTile(
-                        title: const Text('Push'),
-                        value: true,
-                        onChanged: (value) {},
-                        controlAffinity: ListTileControlAffinity.leading,
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                    ),
-                    Expanded(
-                      child: CheckboxListTile(
-                        title: const Text('SMS'),
-                        value: false,
-                        onChanged: (value) {},
-                        controlAffinity: ListTileControlAffinity.leading,
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                    ),
-                  ],
-                ),
-                
-                const SizedBox(height: 24),
-                
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Create Alert'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+      builder: (context) => const _CreateAlertSheet(),
     );
   }
 
@@ -582,3 +523,216 @@ class _SubscriptionCard extends StatelessWidget {
     );
   }
 }
+
+class _CreateAlertSheet extends ConsumerStatefulWidget {
+  const _CreateAlertSheet();
+
+  @override
+  ConsumerState<_CreateAlertSheet> createState() => _CreateAlertSheetState();
+}
+
+class _CreateAlertSheetState extends ConsumerState<_CreateAlertSheet> {
+  final _formKey = GlobalKey<FormState>();
+  String? _selectedState;
+  String? _selectedDistrict;
+  String _alertType = 'LOW_LEVEL';
+  final _thresholdController = TextEditingController();
+  bool _isLoading = false;
+  bool _pushEnabled = true;
+  bool _smsEnabled = false;
+
+  @override
+  void dispose() {
+    _thresholdController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(24),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Create Alert',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 16),
+              
+              // State Dropdown
+              DropdownButtonFormField<String>(
+                decoration: const InputDecoration(
+                  labelText: 'State',
+                  border: OutlineInputBorder(),
+                ),
+                value: _selectedState,
+                items: AppConstants.stateDistrictMap.keys.map((state) {
+                  return DropdownMenuItem(value: state, child: Text(state));
+                }).toList(),
+                onChanged: (value) {
+                  setState(() {
+                    _selectedState = value;
+                    _selectedDistrict = AppConstants.stateDistrictMap[value];
+                  });
+                },
+                validator: (value) => value == null ? 'Please select a state' : null,
+              ),
+              
+              const SizedBox(height: 16),
+              
+              // District Dropdown (if state selected)
+              if (_selectedState != null) ...[
+                DropdownButtonFormField<String>(
+                  decoration: const InputDecoration(
+                    labelText: 'District',
+                    border: OutlineInputBorder(),
+                  ),
+                  value: _selectedDistrict,
+                  items: [
+                    DropdownMenuItem(
+                      value: AppConstants.stateDistrictMap[_selectedState],
+                      child: Text(AppConstants.stateDistrictMap[_selectedState]!),
+                    ),
+                    // TODO: Add more districts if available
+                  ],
+                  onChanged: (value) {
+                    setState(() {
+                      _selectedDistrict = value;
+                    });
+                  },
+                ),
+                const SizedBox(height: 16),
+              ],
+              
+              // Alert Type
+              DropdownButtonFormField<String>(
+                decoration: const InputDecoration(
+                  labelText: 'Alert Type',
+                  border: OutlineInputBorder(),
+                ),
+                value: _alertType,
+                items: const [
+                  DropdownMenuItem(value: 'LOW_LEVEL', child: Text('Low Water Level')),
+                  DropdownMenuItem(value: 'RAPID_DECLINE', child: Text('Rapid Decline')),
+                  DropdownMenuItem(value: 'PREDICTION_CRITICAL', child: Text('Critical Prediction')),
+                ],
+                onChanged: (value) => setState(() => _alertType = value!),
+              ),
+              
+              const SizedBox(height: 16),
+              
+              // Threshold
+              TextFormField(
+                controller: _thresholdController,
+                decoration: const InputDecoration(
+                  labelText: 'Threshold (meters)',
+                  hintText: 'e.g., -10',
+                  border: OutlineInputBorder(),
+                  suffixText: 'm',
+                ),
+                keyboardType: const TextInputType.numberWithOptions(signed: true, decimal: true),
+                validator: (value) {
+                  if (value == null || value.isEmpty) return 'Required';
+                  if (double.tryParse(value) == null) return 'Invalid number';
+                  return null;
+                },
+              ),
+              
+              const SizedBox(height: 16),
+              
+              // Notification Channels
+              Row(
+                children: [
+                  Expanded(
+                    child: CheckboxListTile(
+                      title: const Text('Push'),
+                      value: _pushEnabled,
+                      onChanged: (value) => setState(() => _pushEnabled = value!),
+                      controlAffinity: ListTileControlAffinity.leading,
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                  Expanded(
+                    child: CheckboxListTile(
+                      title: const Text('SMS'),
+                      value: _smsEnabled,
+                      onChanged: (value) => setState(() => _smsEnabled = value!),
+                      controlAffinity: ListTileControlAffinity.leading,
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                ],
+              ),
+              
+              const SizedBox(height: 24),
+              
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: _isLoading ? null : _createAlert,
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                  ),
+                  child: _isLoading 
+                      ? const SizedBox(
+                          height: 20, 
+                          width: 20, 
+                          child: CircularProgressIndicator(strokeWidth: 2)
+                        )
+                      : const Text('Create Alert'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _createAlert() async {
+    if (!_formKey.currentState!.validate()) return;
+    
+    setState(() => _isLoading = true);
+    
+    try {
+      final userId = ref.read(userIdProvider);
+      if (userId == null) throw Exception('User not logged in');
+      
+      final repository = ref.read(alertRepositoryProvider);
+      
+      await repository.createAlert(userId, {
+        'state': _selectedState,
+        'district': _selectedDistrict,
+        'threshold': double.parse(_thresholdController.text),
+        'alertType': _alertType,
+      });
+      
+      // Refresh alerts list
+      ref.invalidate(currentUserAlertsProvider);
+      
+      if (mounted) {
+        Navigator.pop(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Alert created successfully')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: ${e.toString()}')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+}
+

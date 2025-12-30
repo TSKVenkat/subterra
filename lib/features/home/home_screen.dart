@@ -17,43 +17,8 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   // Map states to their main districts for GROUNDWATER data (urban centers)
-  static const stateDistrictMap = {
-    // States
-    'Andhra Pradesh': 'Visakhapatnam',
-    'Arunachal Pradesh': 'Papum Pare',
-    'Assam': 'Kamrup Metropolitan',
-    'Bihar': 'Patna',
-    'Chhattisgarh': 'Raipur',
-    'Goa': 'North Goa',
-    'Gujarat': 'Ahmedabad',
-    'Haryana': 'Gurugram',
-    'Himachal Pradesh': 'Shimla',
-    'Jharkhand': 'Ranchi',
-    'Karnataka': 'Bangalore Urban',
-    'Kerala': 'Thiruvananthapuram',
-    'Madhya Pradesh': 'Indore',
-    'Maharashtra': 'Pune',
-    'Manipur': 'Imphal West',
-    'Meghalaya': 'East Khasi Hills',
-    'Mizoram': 'Aizawl',
-    'Nagaland': 'Kohima',
-    'Odisha': 'Khordha',
-    'Punjab': 'Ludhiana',
-    'Rajasthan': 'Jaipur',
-    'Sikkim': 'East Sikkim',
-    'Tamil Nadu': 'Chennai',
-    'Telangana': 'Hyderabad',
-    'Tripura': 'West Tripura',
-    'Uttar Pradesh': 'Lucknow',
-    'Uttarakhand': 'Dehradun',
-    'West Bengal': 'Kolkata',
-    // Union Territories
-    'Delhi': 'New Delhi',
-    'Chandigarh': 'Chandigarh',
-    'Puducherry': 'Puducherry',
-    'Jammu and Kashmir': 'Srinagar',
-    'Ladakh': 'Leh',
-  };
+  // Using shared map from AppConstants
+  static const stateDistrictMap = AppConstants.stateDistrictMap;
 
   // Districts with RIVER stations (CWC - near major rivers)
   static const riverDistrictMap = {

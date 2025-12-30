@@ -23,13 +23,15 @@ export class AlertController {
 
         const snapshot = await db.collection('alerts')
             .where('userId', '==', userId)
-            .orderBy('createdAt', 'desc')
             .get();
 
         return snapshot.docs.map(doc => ({
             id: doc.id,
             ...doc.data()
-        }));
+        })).sort((a, b) => {
+            // Sort by createdAt desc
+            return new Date(b.createdAt) - new Date(a.createdAt);
+        });
     }
 
     /**
