@@ -8,10 +8,21 @@ const wrisService = new WRISService();
 const nasaService = new NASAService();
 const alertController = new AlertController();
 
-// Fetch all stations without filtering - NWIC data is limited
-// We'll fetch all and let the client filter
+// Key state/district pairs for water level readings sync
+// These are verified to have data in India-WRIS API
 const SYNC_LOCATIONS = [
-    { state: '', district: '' }  // Fetch ALL stations
+    { state: 'Maharashtra', district: 'Pune' },
+    { state: 'Maharashtra', district: 'Mumbai' },
+    { state: 'Gujarat', district: 'Ahmedabad' },
+    { state: 'Karnataka', district: 'Mysore' },
+    { state: 'Karnataka', district: 'Bangalore Urban' },
+    { state: 'Tamil Nadu', district: 'Chennai' },
+    { state: 'Rajasthan', district: 'Udaipur' },
+    { state: 'Uttar Pradesh', district: 'Lucknow' },
+    { state: 'Madhya Pradesh', district: 'Indore' },
+    { state: 'West Bengal', district: 'Kolkata' },
+    { state: 'Andhra Pradesh', district: 'Visakhapatnam' },
+    { state: 'Kerala', district: 'Thiruvananthapuram' }
 ];
 
 /**
@@ -68,7 +79,8 @@ export class CronManager {
     }
 
     /**
-     * Sync WRIS data for all configured locations
+     * Sync WRIS water level readings for all configured locations
+     * Fetches groundwater, reservoir, and river data from India-WRIS API
      */
     async syncWRISData() {
         const results = {
@@ -77,31 +89,39 @@ export class CronManager {
             totalRecords: 0
         };
 
+        const sources = ['groundwater', 'reservoir', 'river'];
+
+        logger.info(`📊 Syncing ${SYNC_LOCATIONS.length} locations × ${sources.length} sources to Firestore...`);
+
         for (const location of SYNC_LOCATIONS) {
-            try {
-                logger.info(`📥 Syncing: ${location.state} - ${location.district}`);
+            for (const source of sources) {
+                try {
+                    logger.info(`📥 Fetching ${source}: ${location.state} / ${location.district}`);
 
-                const result = await wrisService.fetchAndStore(
-                    location.state,
-                    location.district,
-                    7 // Last 7 days
-                );
+                    // Fetch and store to Firestore (7 days of data)
+                    const result = await wrisService.fetchAndStoreToFirestore(
+                        source,
+                        location.state,
+                        location.district,
+                        7
+                    );
 
-                results.success++;
-                results.totalRecords += result.inserted + result.updated;
+                    results.success++;
+                    results.totalRecords += result.inserted;
 
-                logger.info(`✅ ${location.state}/${location.district}: ${result.inserted} inserted, ${result.updated} updated`);
+                    logger.info(`✅ ${source} ${location.state}/${location.district}: ${result.inserted} stored`);
 
-                // Small delay between requests to be nice to the API
-                await this.delay(2000);
+                    // Delay between API requests to avoid rate limiting
+                    await this.delay(2000);
 
-            } catch (error) {
-                results.failed++;
-                logger.error(`❌ Failed: ${location.state}/${location.district} - ${error.message}`);
+                } catch (error) {
+                    results.failed++;
+                    logger.error(`❌ ${source} failed: ${location.state}/${location.district} - ${error.message}`);
+                }
             }
         }
 
-        logger.info(`📊 Sync complete: ${results.success} locations, ${results.totalRecords} records`);
+        logger.info(`📊 Sync complete: ${results.success} fetches, ${results.totalRecords} total readings stored`);
         return results;
     }
 
@@ -143,18 +163,18 @@ export class CronManager {
      */
     async checkAlerts() {
         try {
-            // Get latest readings for all synced locations
+            // Get latest readings for key locations
             const allReadings = [];
 
             for (const location of SYNC_LOCATIONS.slice(0, 3)) {
                 try {
-                    const data = await wrisService.fetchData(
+                    const readings = await wrisService.fetchReadings(
                         'groundwater',
                         location.state,
                         location.district,
-                        1
+                        1 // Last 1 day
                     );
-                    allReadings.push(...data);
+                    allReadings.push(...readings);
                 } catch (error) {
                     logger.error(`Failed to get readings for ${location.state}:`, error.message);
                 }

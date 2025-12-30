@@ -19,10 +19,13 @@ export const resolvers = {
     // Stations
     stations: async ({ state, district, limit }) => {
         try {
-            return await waterController.getStations({ state, district, limit });
+            const result = await waterController.getStations({ state, district, limit });
+            // Always return an array, never null
+            return result || [];
         } catch (error) {
             logger.error('Error fetching stations:', error);
-            throw error;
+            // Return empty array on error rather than throwing for better UX
+            return [];
         }
     },
 
@@ -65,8 +68,8 @@ export const resolvers = {
     },
 
     // Reports
-    reports: async ({ state, status }) => {
-        return await reportController.getReports(state, status);
+    reports: async ({ state, status, userId }) => {
+        return await reportController.getReports(state, status, userId);
     },
 
     reportById: async ({ id }) => {
@@ -121,9 +124,35 @@ export const resolvers = {
         return await alertController.unsubscribeFromSMS(phoneNumber);
     },
 
-    // Data sync
-    syncWRISData: async ({ state, district, days = 30 }) => {
-        return await wrisService.fetchAndStore(state, district, days);
+    // Readings by source (groundwater, reservoir, river)
+    readingsBySource: async ({ state, district, source, days = 30 }) => {
+        try {
+            const readings = await wrisService.fetchReadings(source, state, district, days);
+            return readings.map(r => ({
+                id: `${r.stationCode || r.stationName}_${new Date(r.timestamp).getTime()}`,
+                stationCode: r.stationCode || r.stationName,
+                stationName: r.stationName,
+                level: r.level || r.dataValue || 0,
+                unit: r.unit || 'm',
+                timestamp: r.timestamp,
+                source: source.toUpperCase()
+            }));
+        } catch (error) {
+            logger.error(`Error fetching ${source} readings:`, error);
+            return [];
+        }
+    },
+
+    // Data sync - stores to Firestore
+    syncWRISData: async ({ state, district, source = 'groundwater', days = 30 }) => {
+        const result = await wrisService.fetchAndStoreToFirestore(source, state, district, days);
+        return {
+            source: source.toUpperCase(),
+            inserted: result.inserted,
+            updated: 0,
+            errors: 0,
+            timestamp: new Date().toISOString()
+        };
     },
 
     syncNASAData: async ({ latitude, longitude, days = 30 }) => {

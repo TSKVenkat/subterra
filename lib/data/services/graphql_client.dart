@@ -57,6 +57,19 @@ class GraphQLQueries {
     }
   ''';
 
+  static const String getLatestReadings = '''
+    query GetLatestReadings(\$state: String!, \$district: String) {
+      latestReadings(state: \$state, district: \$district) {
+        id
+        stationCode
+        stationName
+        level
+        unit
+        timestamp
+      }
+    }
+  ''';
+
   static const String getPredictions = '''
     query GetPredictions(\$stationCode: String!, \$horizon: Int) {
       predictions(stationCode: \$stationCode, horizon: \$horizon) {
@@ -98,6 +111,21 @@ class GraphQLQueries {
     }
   ''';
 
+  /// Query readings by source type (groundwater, reservoir, river)
+  static const String getReadingsBySource = '''
+    query GetReadingsBySource(\$state: String!, \$district: String, \$source: String!, \$days: Int) {
+      readingsBySource(state: \$state, district: \$district, source: \$source, days: \$days) {
+        id
+        stationCode
+        stationName
+        level
+        unit
+        timestamp
+        source
+      }
+    }
+  ''';
+
   static const String getAlerts = '''
     query GetAlerts(\$userId: ID!) {
       alerts(userId: \$userId) {
@@ -118,6 +146,25 @@ class GraphQLQueries {
   static const String getReports = '''
     query GetReports(\$state: String!, \$status: ReportStatus) {
       reports(state: \$state, status: \$status) {
+        id
+        userId
+        location {
+          latitude
+          longitude
+        }
+        state
+        district
+        reportType
+        description
+        photoUrl
+        status
+        createdAt
+      }
+  ''';
+
+  static const String getUserReports = '''
+    query GetUserReports(\$userId: ID!) {
+      reports(userId: \$userId) {
         id
         userId
         location {
@@ -161,6 +208,15 @@ class GraphQLMutations {
         alertType
         active
         createdAt
+      }
+    }
+  ''';
+
+  static const String updateAlert = '''
+    mutation UpdateAlert(\$id: ID!, \$active: Boolean!) {
+      updateAlert(id: \$id, active: \$active) {
+        id
+        active
       }
     }
   ''';

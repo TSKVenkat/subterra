@@ -1,8 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart'; // For StateProvider in Riverpod 3.x
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../models/water_models.dart';
 import '../repositories/water_repository.dart';
+import '../services/location_service.dart';
 
 /// Selected state provider - empty means all states
 final selectedStateProvider = StateProvider<String>((ref) => '');
@@ -27,6 +29,29 @@ final isOnlineProvider = Provider<bool>((ref) {
   );
 });
 
+/// Nearby stations based on user location (offline-first)
+final nearbyStationsProvider = FutureProvider<List<Station>>((ref) async {
+  final location = ref.watch(locationProvider);
+  final repository = ref.watch(waterRepositoryProvider);
+  final isOnline = ref.watch(isOnlineProvider);
+  
+  // Try to get cached stations first (offline-first)
+  final cached = await repository.getCachedStations();
+  
+  // If offline and have cache, return cached
+  if (!isOnline && cached.isNotEmpty) {
+    return cached;
+  }
+  
+  // If we have location, fetch nearby
+  if (location.stateName != null) {
+    return repository.getStations(state: location.stateName, limit: 50);
+  }
+  
+  // Default: fetch without location filter
+  return repository.getStations(limit: 50);
+});
+
 /// Stations provider
 final stationsProvider = FutureProvider.family<List<Station>, StationsQuery>((ref, query) async {
   final repository = ref.watch(waterRepositoryProvider);
@@ -42,7 +67,7 @@ class StationsQuery {
   final String? district;
   final int limit;
 
-  StationsQuery({this.state, this.district, this.limit = 100});
+  const StationsQuery({this.state, this.district, this.limit = 100});
 
   @override
   bool operator ==(Object other) =>
@@ -96,6 +121,67 @@ class ReadingsQuery {
   @override
   int get hashCode => Object.hash(stationCode, days);
 }
+
+/// Latest readings for a state/district (real water levels)
+final latestReadingsProvider = FutureProvider.family<List<WaterReading>, LatestReadingsQuery>((ref, query) async {
+  final repository = ref.watch(waterRepositoryProvider);
+  return repository.getLatestReadings(state: query.state, district: query.district);
+});
+
+class LatestReadingsQuery {
+  final String state;
+  final String? district;
+
+  LatestReadingsQuery(this.state, {this.district});
+
+  @override
+  bool operator ==(Object other) =>
+      other is LatestReadingsQuery &&
+      other.state == state &&
+      other.district == district;
+
+  @override
+  int get hashCode => Object.hash(state, district);
+}
+
+/// Readings by source type (groundwater, reservoir, river)
+final readingsBySourceProvider = FutureProvider.family<List<WaterReading>, SourceReadingsQuery>((ref, query) async {
+  final repository = ref.watch(waterRepositoryProvider);
+  return repository.getReadingsBySource(
+    state: query.state,
+    district: query.district,
+    source: query.source,
+    days: query.days,
+  );
+});
+
+class SourceReadingsQuery {
+  final String state;
+  final String? district;
+  final String source; // 'groundwater', 'reservoir', 'river'
+  final int days;
+
+  SourceReadingsQuery({
+    required this.state,
+    this.district,
+    required this.source,
+    this.days = 30,
+  });
+
+  @override
+  bool operator ==(Object other) =>
+      other is SourceReadingsQuery &&
+      other.state == state &&
+      other.district == district &&
+      other.source == source &&
+      other.days == days;
+
+  @override
+  int get hashCode => Object.hash(state, district, source, days);
+}
+
+/// Selected water source for filtering
+final selectedSourceProvider = StateProvider<String>((ref) => 'groundwater');
 
 /// Predictions provider
 final predictionsProvider = FutureProvider.family<List<Prediction>, PredictionsQuery>((ref, query) async {
@@ -156,7 +242,7 @@ final alertsProvider = FutureProvider.family<List<Alert>, String>((ref, userId) 
 });
 
 /// User ID provider (will be set after authentication)
-final userIdProvider = StateProvider<String?>((ref) => null);
+final userIdProvider = StateProvider<String?>((ref) => FirebaseAuth.instance.currentUser?.uid);
 
 /// Current user alerts
 final currentUserAlertsProvider = FutureProvider<List<Alert>>((ref) async {
@@ -164,7 +250,17 @@ final currentUserAlertsProvider = FutureProvider<List<Alert>>((ref) async {
   if (userId == null) return [];
   
   final repository = ref.watch(alertRepositoryProvider);
+
   return repository.getAlerts(userId);
+});
+
+/// Current user reports
+final currentUserReportsProvider = FutureProvider<List<UserReport>>((ref) async {
+  final userId = ref.watch(userIdProvider);
+  if (userId == null) return [];
+  
+  final repository = ref.watch(reportRepositoryProvider);
+  return repository.getUserReports(userId);
 });
 
 /// Offline mode provider

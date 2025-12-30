@@ -43,6 +43,45 @@ class AppConstants {
     'pa': 'ਪੰਜਾਬੀ',
     'or': 'ଓଡ଼ିଆ',
   };
+
+  // Map states to their main districts for water data (all Indian states & UTs)
+  static const Map<String, String> stateDistrictMap = {
+    // States
+    'Andhra Pradesh': 'Visakhapatnam',
+    'Arunachal Pradesh': 'Papum Pare',
+    'Assam': 'Kamrup Metropolitan',
+    'Bihar': 'Patna',
+    'Chhattisgarh': 'Raipur',
+    'Goa': 'North Goa',
+    'Gujarat': 'Ahmedabad',
+    'Haryana': 'Gurugram',
+    'Himachal Pradesh': 'Shimla',
+    'Jharkhand': 'Ranchi',
+    'Karnataka': 'Bangalore Urban',
+    'Kerala': 'Thiruvananthapuram',
+    'Madhya Pradesh': 'Indore',
+    'Maharashtra': 'Pune',
+    'Manipur': 'Imphal West',
+    'Meghalaya': 'East Khasi Hills',
+    'Mizoram': 'Aizawl',
+    'Nagaland': 'Kohima',
+    'Odisha': 'Khordha',
+    'Punjab': 'Ludhiana',
+    'Rajasthan': 'Jaipur',
+    'Sikkim': 'East Sikkim',
+    'Tamil Nadu': 'Chennai',
+    'Telangana': 'Hyderabad',
+    'Tripura': 'West Tripura',
+    'Uttar Pradesh': 'Lucknow',
+    'Uttarakhand': 'Dehradun',
+    'West Bengal': 'Kolkata',
+    // Union Territories
+    'Delhi': 'New Delhi',
+    'Chandigarh': 'Chandigarh',
+    'Puducherry': 'Puducherry',
+    'Jammu and Kashmir': 'Srinagar',
+    'Ladakh': 'Leh',
+  };
 }
 
 /// Water level status

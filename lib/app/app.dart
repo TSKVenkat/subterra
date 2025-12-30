@@ -8,11 +8,19 @@ import '../core/theme/app_themes.dart';
 
 export '../core/theme/app_themes.dart';
 
+// Global key to access navigation state
+final GlobalKey<_MainNavigationScreenState> mainNavigationKey = GlobalKey<_MainNavigationScreenState>();
+
 class MainNavigationScreen extends StatefulWidget {
   const MainNavigationScreen({super.key});
 
   @override
   State<MainNavigationScreen> createState() => _MainNavigationScreenState();
+  
+  // Static method to switch to a specific tab
+  static void switchToTab(BuildContext context, int index) {
+    mainNavigationKey.currentState?.switchTab(index);
+  }
 }
 
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
@@ -25,6 +33,14 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     const AlertsScreen(),
     const ProfileScreen(),
   ];
+  
+  void switchTab(int index) {
+    if (index >= 0 && index < _screens.length) {
+      setState(() {
+        _currentIndex = index;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

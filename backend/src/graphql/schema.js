@@ -37,6 +37,7 @@ export const schema = buildSchema(`
   type WaterReading {
     id: ID!
     stationCode: String!
+    stationName: String
     level: Float!
     unit: String
     timestamp: String!
@@ -161,6 +162,8 @@ export const schema = buildSchema(`
     RESERVOIR
     MANUAL
     NASA
+    NWIC
+    GROUNDWATER
   }
 
   enum AlertType {
@@ -209,6 +212,7 @@ export const schema = buildSchema(`
     # Readings
     readings(stationCode: String!, days: Int): [WaterReading!]!
     latestReadings(state: String!, district: String): [WaterReading!]!
+    readingsBySource(state: String!, district: String, source: String!, days: Int): [WaterReading!]!
     
     # Predictions
     predictions(stationCode: String!, horizon: Int): [Prediction!]!
@@ -220,7 +224,7 @@ export const schema = buildSchema(`
     alerts(userId: ID!): [Alert!]!
     
     # Reports
-    reports(state: String!, status: ReportStatus): [UserReport!]!
+    reports(state: String, status: ReportStatus, userId: ID): [UserReport!]!
     reportById(id: ID!): UserReport
     
     # Weather
@@ -258,7 +262,7 @@ export const schema = buildSchema(`
     unsubscribeFromSMS(phoneNumber: String!): Boolean!
     
     # Data sync (admin only)
-    syncWRISData(state: String!, district: String!, days: Int): FetchResult!
+    syncWRISData(state: String!, district: String!, source: String, days: Int): FetchResult!
     syncNASAData(latitude: Float!, longitude: Float!, days: Int): FetchResult!
   }
 `);

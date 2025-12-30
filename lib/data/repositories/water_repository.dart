@@ -58,6 +58,18 @@ class WaterRepository {
     }
   }
 
+  /// Get cached stations (offline-first)
+  Future<List<Station>> getCachedStations() async {
+    final cacheKey = 'stations_all_all_50';
+    final cached = _cacheBox.get(cacheKey);
+    if (cached != null) {
+      return (cached as List)
+          .map((json) => Station.fromJson(Map<String, dynamic>.from(json)))
+          .toList();
+    }
+    return [];
+  }
+
   /// Get water readings for a station
   Future<List<WaterReading>> getReadings(String stationCode, {int days = 30}) async {
     final cacheKey = 'readings_${stationCode}_$days';
@@ -83,6 +95,92 @@ class WaterRepository {
           .toList() ?? [];
 
       await _cacheBox.put(cacheKey, result.data?['readings']);
+      
+      return readings;
+    } catch (e) {
+      final cached = _cacheBox.get(cacheKey);
+      if (cached != null) {
+        return (cached as List)
+            .map((json) => WaterReading.fromJson(Map<String, dynamic>.from(json)))
+            .toList();
+      }
+      rethrow;
+    }
+  }
+
+  /// Get latest water readings for a state/district
+  Future<List<WaterReading>> getLatestReadings({
+    required String state,
+    String? district,
+  }) async {
+    final cacheKey = 'latestReadings_${state}_${district ?? 'all'}';
+    
+    try {
+      final result = await _client.query(
+        QueryOptions(
+          document: gql(GraphQLQueries.getLatestReadings),
+          variables: {
+            'state': state,
+            'district': district ?? '',
+          },
+          fetchPolicy: FetchPolicy.networkOnly,
+        ),
+      );
+
+      if (result.hasException) {
+        throw result.exception!;
+      }
+
+      final readings = (result.data?['latestReadings'] as List?)
+          ?.map((json) => WaterReading.fromJson(json))
+          .toList() ?? [];
+
+      await _cacheBox.put(cacheKey, result.data?['latestReadings']);
+      
+      return readings;
+    } catch (e) {
+      final cached = _cacheBox.get(cacheKey);
+      if (cached != null) {
+        return (cached as List)
+            .map((json) => WaterReading.fromJson(Map<String, dynamic>.from(json)))
+            .toList();
+      }
+      rethrow;
+    }
+  }
+
+  /// Get water readings by source type (groundwater, reservoir, river)
+  Future<List<WaterReading>> getReadingsBySource({
+    required String state,
+    String? district,
+    required String source,
+    int days = 30,
+  }) async {
+    final cacheKey = 'readingsBySource_${state}_${district ?? 'all'}_${source}_$days';
+    
+    try {
+      final result = await _client.query(
+        QueryOptions(
+          document: gql(GraphQLQueries.getReadingsBySource),
+          variables: {
+            'state': state,
+            'district': district ?? '',
+            'source': source.toUpperCase(),
+            'days': days,
+          },
+          fetchPolicy: FetchPolicy.networkOnly,
+        ),
+      );
+
+      if (result.hasException) {
+        throw result.exception!;
+      }
+
+      final readings = (result.data?['readingsBySource'] as List?)
+          ?.map((json) => WaterReading.fromJson(json))
+          .toList() ?? [];
+
+      await _cacheBox.put(cacheKey, result.data?['readingsBySource']);
       
       return readings;
     } catch (e) {
@@ -274,6 +372,25 @@ class AlertRepository {
     return Alert.fromJson(result.data?['createAlert']);
   }
 
+  /// Update alert status
+  Future<Alert> updateAlert(String alertId, bool active) async {
+    final result = await _client.mutate(
+      MutationOptions(
+        document: gql(GraphQLMutations.updateAlert),
+        variables: {
+          'id': alertId,
+          'active': active,
+        },
+      ),
+    );
+
+    if (result.hasException) {
+      throw result.exception!;
+    }
+
+    return Alert.fromJson(result.data?['updateAlert']);
+  }
+
   /// Delete an alert
   Future<bool> deleteAlert(String alertId) async {
     final result = await _client.mutate(
@@ -305,6 +422,26 @@ class ReportRepository {
         variables: {
           'state': state,
           'status': status,
+        },
+      ),
+    );
+
+    if (result.hasException) {
+      throw result.exception!;
+    }
+
+    return (result.data?['reports'] as List?)
+        ?.map((json) => UserReport.fromJson(json))
+        .toList() ?? [];
+  }
+
+  /// Get reports for a user
+  Future<List<UserReport>> getUserReports(String userId) async {
+    final result = await _client.query(
+      QueryOptions(
+        document: gql(GraphQLQueries.getUserReports),
+        variables: {
+          'userId': userId,
         },
       ),
     );

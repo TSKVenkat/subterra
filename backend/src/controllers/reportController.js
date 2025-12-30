@@ -10,7 +10,7 @@ export class ReportController {
     /**
      * Get reports for a state with optional status filter
      */
-    async getReports(state, status) {
+    async getReports(state, status, userId) {
         const db = getFirestore();
 
         if (!db) {
@@ -18,20 +18,32 @@ export class ReportController {
             return [];
         }
 
-        let query = db.collection('reports')
-            .where('state', '==', state)
-            .orderBy('createdAt', 'desc');
+        let query = db.collection('reports');
+
+        if (userId) {
+            query = query.where('userId', '==', userId);
+        } else if (state) {
+            query = query.where('state', '==', state);
+        }
 
         if (status) {
             query = query.where('status', '==', status);
         }
 
+        // Apply sorting
+        // Note: Firestore requires composite index for equality + sort
+        // For simple queries we can sort in memory if needed, but let's try db sort first
+        // If userId is used, we might need index on userId + createdAt
+
         const snapshot = await query.limit(100).get();
 
-        return snapshot.docs.map(doc => ({
+        let reports = snapshot.docs.map(doc => ({
             id: doc.id,
             ...doc.data()
         }));
+
+        // In-memory sort to avoid index issues for now
+        return reports.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
     }
 
     /**
