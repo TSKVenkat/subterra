@@ -1,0 +1,272 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+
+/// Service for Expert Mode API calls
+class ExpertService {
+  final String baseUrl;
+  final String? apiKey;
+
+  ExpertService({
+    this.baseUrl = 'http://localhost:5000',
+    this.apiKey,
+  });
+
+  Map<String, String> get _headers => {
+    'Content-Type': 'application/json',
+    if (apiKey != null) 'x-api-key': apiKey!,
+  };
+
+  // ============ POLICY MAKER APIS ============
+
+  /// Get region statistics
+  Future<Map<String, dynamic>> getRegionStats(String level, String code) async {
+    final query = '''
+      query GetRegionStats(\$level: String!, \$code: String!) {
+        regionStats(level: \$level, code: \$code) {
+          total
+          critical
+          overExploited
+          semiCritical
+          safe
+          avgLevel
+          minLevel
+          maxLevel
+          trend
+          riskScore
+          lastUpdated
+        }
+      }
+    ''';
+
+    return await _graphqlQuery(query, {'level': level, 'code': code});
+  }
+
+  /// Get heatmap data for a state
+  Future<List<Map<String, dynamic>>> getHeatmapData(String stateCode) async {
+    final query = '''
+      query GetHeatmapData(\$stateCode: String!) {
+        heatmapData(stateCode: \$stateCode) {
+          lat
+          lng
+          intensity
+          level
+          district
+          stationCode
+        }
+      }
+    ''';
+
+    final result = await _graphqlQuery(query, {'stateCode': stateCode});
+    return List<Map<String, dynamic>>.from(result['heatmapData'] ?? []);
+  }
+
+  /// Get district comparison for a state
+  Future<List<Map<String, dynamic>>> getDistrictComparison(String stateCode) async {
+    final query = '''
+      query GetDistrictComparison(\$stateCode: String!) {
+        districtComparison(stateCode: \$stateCode) {
+          name
+          totalStations
+          critical
+          safe
+          avgLevel
+          riskScore
+        }
+      }
+    ''';
+
+    final result = await _graphqlQuery(query, {'stateCode': stateCode});
+    return List<Map<String, dynamic>>.from(result['districtComparison'] ?? []);
+  }
+
+  /// Run scenario simulation
+  Future<Map<String, dynamic>> runScenario({
+    required String regionCode,
+    required Map<String, double> interventions,
+    int horizonMonths = 12,
+  }) async {
+    final mutation = '''
+      mutation RunScenario(\$input: ScenarioInput!) {
+        runScenario(input: \$input) {
+          regionCode
+          baseline { date predictedLevel confidenceLow confidenceHigh }
+          scenario { date predictedLevel confidenceLow confidenceHigh }
+          impact {
+            levelChange
+            percentImprovement
+            sustainabilityScore
+            message
+          }
+          generatedAt
+        }
+      }
+    ''';
+
+    return await _graphqlQuery(mutation, {
+      'input': {
+        'regionCode': regionCode,
+        'interventions': interventions,
+        'horizonMonths': horizonMonths,
+      }
+    });
+  }
+
+  /// Create bulk alert
+  Future<Map<String, dynamic>> createBulkAlert({
+    required String userId,
+    required String regionCode,
+    required String level,
+    required String title,
+    required String message,
+  }) async {
+    final mutation = '''
+      mutation CreateBulkAlert(\$userId: ID!, \$input: BulkAlertInput!) {
+        createBulkAlert(userId: \$userId, input: \$input) {
+          id
+          type
+          level
+          title
+          message
+          regionCode
+          stationCount
+          createdAt
+          status
+        }
+      }
+    ''';
+
+    return await _graphqlQuery(mutation, {
+      'userId': userId,
+      'input': {
+        'regionCode': regionCode,
+        'level': level,
+        'title': title,
+        'message': message,
+      }
+    });
+  }
+
+  /// Generate policy brief PDF (returns base64)
+  Future<String> generatePolicyBrief(String regionCode) async {
+    final mutation = '''
+      mutation GeneratePolicyBrief(\$regionCode: String!) {
+        generatePolicyBrief(regionCode: \$regionCode)
+      }
+    ''';
+
+    final result = await _graphqlQuery(mutation, {'regionCode': regionCode});
+    return result['generatePolicyBrief'] ?? '';
+  }
+
+  // ============ RESEARCHER APIS ============
+
+  /// Get data statistics
+  Future<Map<String, dynamic>> getDataStats({
+    List<String>? states,
+    String? dateFrom,
+    String? dateTo,
+  }) async {
+    final query = '''
+      query GetDataStats(\$states: [String!], \$dateFrom: String, \$dateTo: String) {
+        dataStats(states: \$states, dateFrom: \$dateFrom, dateTo: \$dateTo) {
+          totalRecords
+          uniqueStations
+          uniqueStates
+          dateRange { from to }
+          levelStats { count mean min max std }
+        }
+      }
+    ''';
+
+    return await _graphqlQuery(query, {
+      'states': states,
+      'dateFrom': dateFrom,
+      'dateTo': dateTo,
+    });
+  }
+
+  /// Get correlations
+  Future<Map<String, dynamic>> getCorrelations(String? state) async {
+    final query = '''
+      query GetCorrelations(\$state: String) {
+        correlations(state: \$state) {
+          level_rainfall
+          level_temperature
+          level_month
+          rainfall_temperature
+        }
+      }
+    ''';
+
+    return await _graphqlQuery(query, {'state': state});
+  }
+
+  /// Get anomalies
+  Future<List<Map<String, dynamic>>> getAnomalies({
+    String? state,
+    double threshold = 2.5,
+  }) async {
+    final query = '''
+      query GetAnomalies(\$state: String, \$threshold: Float) {
+        anomalies(state: \$state, threshold: \$threshold) {
+          stationCode
+          timestamp
+          level
+          zScore
+          severity
+          deviation
+        }
+      }
+    ''';
+
+    final result = await _graphqlQuery(query, {
+      'state': state,
+      'threshold': threshold,
+    });
+    return List<Map<String, dynamic>>.from(result['anomalies'] ?? []);
+  }
+
+  /// Generate API key
+  Future<Map<String, dynamic>> generateApiKey(String userId) async {
+    final mutation = '''
+      mutation GenerateAPIKey(\$userId: ID!) {
+        generateAPIKey(userId: \$userId) {
+          key
+          userId
+          role
+          dailyLimit
+          createdAt
+        }
+      }
+    ''';
+
+    return await _graphqlQuery(mutation, {'userId': userId});
+  }
+
+  // ============ HELPER METHODS ============
+
+  Future<Map<String, dynamic>> _graphqlQuery(
+    String query,
+    Map<String, dynamic> variables,
+  ) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/graphql'),
+      headers: _headers,
+      body: jsonEncode({
+        'query': query,
+        'variables': variables,
+      }),
+    );
+
+    if (response.statusCode != 200) {
+      throw Exception('GraphQL request failed: ${response.statusCode}');
+    }
+
+    final data = jsonDecode(response.body);
+    if (data['errors'] != null) {
+      throw Exception('GraphQL error: ${data['errors']}');
+    }
+
+    return data['data'] ?? {};
+  }
+}
