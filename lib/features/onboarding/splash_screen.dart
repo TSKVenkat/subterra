@@ -53,34 +53,50 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     if (!mounted) return;
 
     final settingsBox = Hive.box(AppConstants.settingsBoxName);
-    final onboardingComplete = settingsBox.get('onboarding_complete', defaultValue: false);
     final authService = ref.read(authServiceProvider);
-
+    final seenIntro = settingsBox.get('seen_intro', defaultValue: false);
+    final didLogout = settingsBox.get('did_logout', defaultValue: false);
+    
+    // If user explicitly logged out, always show auth screen
+    if (didLogout) {
+      // Clear the logout flag
+      await settingsBox.delete('did_logout');
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const AuthScreen()),
+      );
+      return;
+    }
+    
+    // First time user - show onboarding intro
+    if (!seenIntro) {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const OnboardingScreen()),
+      );
+      return;
+    }
+    
+    // Check if user is signed in (not anonymous counts as signed in)
+    if (!authService.isSignedIn || authService.isAnonymous) {
+      // Not logged in or only anonymous - show auth screen
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const AuthScreen()),
+      );
+      return;
+    }
+    
+    // User is properly signed in
+    final onboardingComplete = settingsBox.get('onboarding_complete', defaultValue: false);
+    
     if (onboardingComplete) {
       // User has completed onboarding, go to main app
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => MainNavigationScreen(key: mainNavigationKey)),
       );
     } else {
-      // Check if user has seen intro slides
-      final seenIntro = settingsBox.get('seen_intro', defaultValue: false);
-      
-      if (!seenIntro) {
-        // First time user - show onboarding intro
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const OnboardingScreen()),
-        );
-      } else if (!authService.isSignedIn) {
-        // Not logged in - show auth screen
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const AuthScreen()),
-        );
-      } else {
-        // Logged in but hasn't selected role - show role selection
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const RoleSelectionScreen()),
-        );
-      }
+      // Logged in but hasn't selected role - show role selection
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const RoleSelectionScreen()),
+      );
     }
   }
 

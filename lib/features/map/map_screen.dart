@@ -162,20 +162,28 @@ class _MapScreenState extends ConsumerState<MapScreen> {
           ),
         ),
         error: (error, stack) => Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.error_outline, size: 48, color: AppColors.critical),
-              const SizedBox(height: 16),
-              Text('Failed to load stations', style: theme.textTheme.titleMedium),
-              const SizedBox(height: 8),
-              Text(error.toString(), style: theme.textTheme.bodySmall),
-              const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: () => ref.invalidate(mapReadingsProvider),
-                child: const Text('Retry'),
-              ),
-            ],
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.error_outline, size: 48, color: AppColors.critical),
+                const SizedBox(height: 16),
+                Text('Failed to load stations', style: theme.textTheme.titleMedium),
+                const SizedBox(height: 8),
+                Text(
+                  error.toString(),
+                  style: theme.textTheme.bodySmall,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  onPressed: () => ref.invalidate(mapReadingsProvider),
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
           ),
         ),
         data: (stations) => _buildMap(stations, theme),

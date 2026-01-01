@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../../../data/services/expert_service.dart';
+import 'package:subterra/data/services/expert_service.dart';
 
 /// API Key Manager Widget
 class ApiKeyManager extends StatefulWidget {

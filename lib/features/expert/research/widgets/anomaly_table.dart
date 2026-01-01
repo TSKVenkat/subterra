@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../../data/services/expert_service.dart';
+import 'package:subterra/data/services/expert_service.dart';
 
 /// Anomaly Table Widget - Display detected anomalies
 class AnomalyTable extends StatefulWidget {

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../../data/services/expert_service.dart';
+import 'package:subterra/data/services/expert_service.dart';
 
 /// Data Explorer Widget - Browse and export data
 class DataExplorer extends StatefulWidget {

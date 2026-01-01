@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../data/services/expert_service.dart';
+import 'package:subterra/data/services/expert_service.dart';
 import 'widgets/heatmap_view.dart';
 import 'widgets/scenario_simulator.dart';
 import 'widgets/region_stats_card.dart';

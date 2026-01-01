@@ -1,119 +1,42 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../data/providers/role_provider.dart';
+import '../../core/constants/app_constants.dart';
 
 import 'policy/policy_dashboard.dart';
 import 'research/research_dashboard.dart';
 
-/// Expert Mode Router - Routes users based on role
-class ExpertRouter extends StatelessWidget {
+/// Expert Mode Router - Routes users based on their selected role
+class ExpertRouter extends ConsumerWidget {
   const ExpertRouter({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<User?>(
-      stream: FirebaseAuth.instance.authStateChanges(),
-      builder: (context, authSnapshot) {
-        if (authSnapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
-        }
-
-        if (!authSnapshot.hasData) {
-          return const _LoginRequiredScreen();
-        }
-
-        return FutureBuilder<String>(
-          future: _getUserRole(authSnapshot.data!.uid),
-          builder: (context, roleSnapshot) {
-            if (roleSnapshot.connectionState == ConnectionState.waiting) {
-              return const Scaffold(
-                body: Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      CircularProgressIndicator(),
-                      SizedBox(height: 16),
-                      Text('Verifying access...'),
-                    ],
-                  ),
-                ),
-              );
-            }
-
-            final role = roleSnapshot.data ?? 'CITIZEN';
-
-            switch (role) {
-              case 'POLICY_MAKER':
-                return const PolicyDashboard();
-              case 'RESEARCHER':
-                return const ResearchDashboard();
-              case 'ADMIN':
-                return const PolicyDashboard();
-              default:
-                return const _AccessDeniedScreen();
-            }
-          },
-        );
-      },
-    );
-  }
-
-  Future<String> _getUserRole(String uid) async {
-    try {
-      final doc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(uid)
-          .get();
-
-      if (!doc.exists) return 'CITIZEN';
-      return doc.data()?['role'] ?? 'CITIZEN';
-    } catch (e) {
-      return 'CITIZEN';
+  Widget build(BuildContext context, WidgetRef ref) {
+    final role = ref.watch(userRoleProvider);
+    
+    // Policy Maker = admin role
+    if (role == UserRole.admin) {
+      return const PolicyDashboard();
     }
+    
+    // Technical User = officer role (researcher)
+    if (role == UserRole.officer) {
+      return const ResearchDashboard();
+    }
+    
+    // Other users - show info about how to access
+    return const _AccessInfoScreen();
   }
 }
 
-class _LoginRequiredScreen extends StatelessWidget {
-  const _LoginRequiredScreen();
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.lock_outline, size: 64, color: Colors.grey),
-            const SizedBox(height: 24),
-            Text(
-              'Expert Mode',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-            const SizedBox(height: 8),
-            const Text('Please sign in to access Expert Mode features'),
-            const SizedBox(height: 24),
-            ElevatedButton.icon(
-              onPressed: () => Navigator.of(context).pushNamed('/login'),
-              icon: const Icon(Icons.login),
-              label: const Text('Sign In'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _AccessDeniedScreen extends StatelessWidget {
-  const _AccessDeniedScreen();
+class _AccessInfoScreen extends StatelessWidget {
+  const _AccessInfoScreen();
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Access Denied'),
+        title: const Text('Expert Mode'),
       ),
       body: Center(
         child: Padding(
@@ -121,25 +44,19 @@ class _AccessDeniedScreen extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.block, size: 64, color: Colors.red),
+              const Icon(Icons.info_outline, size: 64, color: Colors.blue),
               const SizedBox(height: 24),
               Text(
-                'Expert Mode Access Required',
+                'Expert Mode Access',
                 style: Theme.of(context).textTheme.headlineSmall,
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 16),
               const Text(
-                'Expert Mode is available for Policy Makers (government officials) '
-                'and Researchers (academic institutions).',
+                'To access Expert Mode features, please select your role in Profile settings:',
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 8),
-              const Text(
-                'Please sign in with your official email address:',
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 24),
               const Card(
                 child: Padding(
                   padding: EdgeInsets.all(16),
@@ -147,18 +64,54 @@ class _AccessDeniedScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text('🏛️ Policy Makers: *.gov.in, *.nic.in'),
-                      SizedBox(height: 8),
-                      Text('🎓 Researchers: *.edu, *.ac.in'),
+                      Row(
+                        children: [
+                          Icon(Icons.policy, color: Colors.indigo),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Policy Maker',
+                              style: TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Padding(
+                        padding: EdgeInsets.only(left: 32),
+                        child: Text(
+                          'Risk heatmaps, what-if scenarios, bulk alerts',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ),
+                      SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Icon(Icons.science, color: Colors.purple),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Technical User',
+                              style: TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Padding(
+                        padding: EdgeInsets.only(left: 32),
+                        child: Text(
+                          'Data exports, analytics, API access',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ),
                     ],
                   ),
                 ),
               ),
               const SizedBox(height: 24),
-              OutlinedButton.icon(
+              ElevatedButton.icon(
                 onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.arrow_back),
-                label: const Text('Go Back'),
+                icon: const Icon(Icons.settings),
+                label: const Text('Go to Profile'),
               ),
             ],
           ),
@@ -167,3 +120,4 @@ class _AccessDeniedScreen extends StatelessWidget {
     );
   }
 }
+
