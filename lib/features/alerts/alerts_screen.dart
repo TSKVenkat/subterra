@@ -239,7 +239,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
                     : '${alert.state} (State-wide)',
                 type: alert.district != null ? 'District' : 'State-wide',
                 threshold: alert.threshold,
-                smsEnabled: false, // TODO: Add to Alert model
+                smsEnabled: alert.smsEnabled,
                 pushEnabled: true,
                 active: alert.active,
                 onToggle: (value) => _toggleAlert(alert.id, value),

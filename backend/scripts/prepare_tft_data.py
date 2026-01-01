@@ -19,7 +19,7 @@ import warnings
 warnings.filterwarnings('ignore')
 
 # Configuration
-INPUT_FILE = "groundwater_all_india.csv"
+INPUT_FILE = "./groundwater_all_india.csv"
 OUTPUT_FILE = "tft_groundwater_india.parquet"
 NASA_CACHE_DB = "./nasa_power_cache.db"  # Single SQLite DB
 CHUNK_SIZE = 500_000  # Process CSV in chunks

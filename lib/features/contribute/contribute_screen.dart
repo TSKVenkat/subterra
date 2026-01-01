@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/theme/app_themes.dart';
+import '../../data/providers/water_providers.dart';
 
 class ContributeScreen extends ConsumerStatefulWidget {
   const ContributeScreen({super.key});
@@ -364,8 +365,27 @@ class _ContributeScreenState extends ConsumerState<ContributeScreen> {
     });
 
     try {
-      // TODO: Submit to GraphQL API
-      await Future.delayed(const Duration(seconds: 2));
+      final repository = ref.read(reportRepositoryProvider);
+      final userId = ref.read(userIdProvider);
+      
+      // TODO: Upload photo to Firebase Storage if _imagePath is set
+      String? photoUrl;
+      // if (_imagePath != null) {
+      //   photoUrl = await _uploadPhoto(_imagePath!);
+      // }
+      
+      await repository.submitReport(
+        userId: userId,
+        latitude: _currentPosition!.latitude,
+        longitude: _currentPosition!.longitude,
+        state: 'Unknown', // Could be reverse geocoded
+        district: 'Unknown',
+        reportType: selectedReportType!,
+        description: _descriptionController.text.isNotEmpty 
+            ? _descriptionController.text 
+            : null,
+        photoUrl: photoUrl,
+      );
       
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

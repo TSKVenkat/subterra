@@ -137,6 +137,7 @@ class GraphQLQueries {
         threshold
         alertType
         active
+        smsEnabled
         createdAt
         lastTriggered
       }
@@ -207,6 +208,7 @@ class GraphQLMutations {
         threshold
         alertType
         active
+        smsEnabled
         createdAt
       }
     }
