@@ -65,6 +65,7 @@ export const schema = buildSchema(`
     threshold: Float!
     alertType: AlertType!
     active: Boolean!
+    smsEnabled: Boolean!
     createdAt: String!
     lastTriggered: String
   }
@@ -75,6 +76,7 @@ export const schema = buildSchema(`
     district: String
     threshold: Float!
     alertType: AlertType!
+    smsEnabled: Boolean
   }
 
   # User contribution report

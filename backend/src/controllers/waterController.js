@@ -160,7 +160,7 @@ export class WaterController {
 
     /**
      * Get predictions for a station
-     * TODO: Integrate with TFT model
+     * Calls ML inference service for TFT model predictions
      */
     async getPredictions(stationCode, horizon = 7) {
         const cacheKey = `predictions:${stationCode}:${horizon}`;
@@ -168,17 +168,58 @@ export class WaterController {
         const cached = await cacheGet(cacheKey);
         if (cached) return cached;
 
-        // Get historical readings for simple prediction
+        // Get historical readings for prediction input
         const readings = await this.getReadings(stationCode, 90);
 
-        if (readings.length < 7) {
-            return [];
+        if (readings.length < 30) {
+            logger.warn(`Not enough data for ${stationCode}: ${readings.length} readings`);
+            return this.generateSimplePredictions(readings, horizon);
         }
 
-        // Simple linear regression for now (will be replaced by TFT)
-        const predictions = this.generateSimplePredictions(readings, horizon);
+        // Try ML inference service
+        const mlServiceUrl = process.env.ML_INFERENCE_URL || 'http://localhost:8000';
 
-        await cacheSet(cacheKey, predictions, 21600); // 6 hour cache
+        try {
+            const historicalLevels = readings
+                .slice(0, 90)
+                .map(r => r.level)
+                .reverse();
+
+            const response = await fetch(`${mlServiceUrl}/predict`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    station_code: stationCode,
+                    historical_levels: historicalLevels,
+                    horizon: horizon
+                })
+            });
+
+            if (response.ok) {
+                const result = await response.json();
+                const predictions = result.predictions.map(p => ({
+                    stationCode,
+                    date: p.date,
+                    predictedLevel: p.predicted_level,
+                    confidenceLow: p.confidence_low,
+                    confidenceHigh: p.confidence_high,
+                    keyFactors: result.key_factors || ['ML Model'],
+                    modelVersion: result.model_version || 'TFT-v1'
+                }));
+
+                await cacheSet(cacheKey, predictions, 21600);
+                logger.info(`ML predictions generated for ${stationCode}`);
+                return predictions;
+            } else {
+                logger.warn(`ML service returned ${response.status}, using fallback`);
+            }
+        } catch (error) {
+            logger.warn(`ML inference failed for ${stationCode}: ${error.message}`);
+        }
+
+        // Fallback to simple predictions if ML service unavailable
+        const predictions = this.generateSimplePredictions(readings, horizon);
+        await cacheSet(cacheKey, predictions, 21600);
         return predictions;
     }
 

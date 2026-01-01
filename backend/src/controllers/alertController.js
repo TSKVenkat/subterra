@@ -1,9 +1,11 @@
 import { getFirestore } from '../config/firebase.js';
 import { SMSService } from '../services/smsService.js';
+import { FCMService } from '../services/fcmService.js';
 import { logger } from '../utils/logger.js';
 import { v4 as uuidv4 } from 'uuid';
 
 const smsService = new SMSService();
+const fcmService = new FCMService();
 
 /**
  * Alert Controller
@@ -48,6 +50,7 @@ export class AlertController {
             threshold: input.threshold,
             alertType: input.alertType,
             active: true,
+            smsEnabled: input.smsEnabled !== false, // Default to true
             createdAt: new Date().toISOString(),
             lastTriggered: null
         };
@@ -256,15 +259,29 @@ export class AlertController {
         if (userDoc.exists) {
             const user = userDoc.data();
 
-            // Send SMS if phone available
-            if (user.phoneNumber) {
+            // Send SMS if phone available and enabled
+            if (user.phoneNumber && alert.smsEnabled !== false) {
                 await smsService.sendSMS(
                     user.phoneNumber,
                     `SUBTERRA ALERT: Water level alert triggered for ${alert.state || alert.stationCode}`
                 );
             }
 
-            // TODO: Send FCM push notification
+            // Send FCM push notification if user has device tokens
+            if (user.fcmTokens && user.fcmTokens.length > 0) {
+                await fcmService.sendAlertNotification(
+                    user.fcmTokens,
+                    alert,
+                    alert.threshold // Use threshold as current level reference
+                );
+            } else if (user.fcmToken) {
+                // Single token fallback
+                await fcmService.sendAlertNotification(
+                    user.fcmToken,
+                    alert,
+                    alert.threshold
+                );
+            }
         }
 
         logger.info(`Alert ${alertId} triggered for user ${alert.userId}`);

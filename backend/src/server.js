@@ -42,7 +42,16 @@ app.get('/health', (req, res) => {
 });
 
 // GraphQL endpoint using graphql-http - pass resolvers as rootValue
-app.all('/graphql', createHandler({ schema, rootValue: resolvers }));
+// Include auth context extraction for authenticated queries
+app.all('/graphql', createHandler({
+  schema,
+  rootValue: resolvers,
+  context: (req) => ({
+    headers: req.headers,
+    userId: null, // Will be set by resolver if auth needed
+    authenticated: false
+  })
+}));
 
 // Simple GraphiQL interface (for development)
 if (process.env.NODE_ENV !== 'production') {

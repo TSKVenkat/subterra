@@ -67,3 +67,6 @@ dump.rdb
 coverage/
 .coverage
 htmlcov/
+
+backend/scripts/nasa_power_cache/*
+*.csv
