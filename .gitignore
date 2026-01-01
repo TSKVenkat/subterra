@@ -70,3 +70,6 @@ htmlcov/
 
 backend/scripts/nasa_power_cache/*
 *.csv
+*.db
+*.sqlite
+*.sqlite3

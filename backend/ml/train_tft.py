@@ -179,12 +179,21 @@ def load_and_prepare_data(filepath, encoder_steps, decoder_steps):
         if col in df.columns:
             df[col] = df[col].fillna(df[col].median())
     
-    # Normalize features
+    # Normalize features and save statistics
+    normalization_stats = {}
     for col in temporal_features:
         if col in df.columns:
             mean = df[col].mean()
             std = df[col].std() + 1e-8
             df[f'{col}_norm'] = (df[col] - mean) / std
+            normalization_stats[col] = {'mean': float(mean), 'std': float(std)}
+    
+    # Save normalization stats for denormalization during inference
+    stats_path = './checkpoints/normalization_stats.json'
+    os.makedirs('./checkpoints', exist_ok=True)
+    with open(stats_path, 'w') as f:
+        json.dump(normalization_stats, f, indent=2)
+    print(f"Saved normalization stats to {stats_path}")
     
     # Create sequences per station
     print("Creating sequences...")

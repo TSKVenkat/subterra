@@ -24,6 +24,7 @@ app = FastAPI(
 # Global model instance
 model = None
 trainer = None
+norm_stats = None  # Normalization statistics for denormalization
 
 
 class PredictionRequest(BaseModel):
@@ -104,6 +105,23 @@ async def load_model():
     else:
         print("⚠️ No saved model found in expected paths. Using untrained model.")
         print(f"Checked: {[p for p in possible_paths if p]}")
+    
+    # Load normalization stats
+    global norm_stats
+    import json
+    stats_paths = [
+        "../checkpoints/normalization_stats.json",
+        "checkpoints/normalization_stats.json",
+        "normalization_stats.json"
+    ]
+    for path in stats_paths:
+        if os.path.exists(path):
+            with open(path, 'r') as f:
+                norm_stats = json.load(f)
+            print(f"✅ Loaded normalization stats from {path}")
+            break
+    if norm_stats is None:
+        print("⚠️ No normalization stats found. Predictions will be normalized.")
 
 
 @app.get("/health")
@@ -145,6 +163,17 @@ async def predict(request: PredictionRequest):
             temp = np.array(request.temperature_data[-90:])
         else:
             temp = np.full(90, 25.0)  # Default temperature
+            
+        # Normalize inputs if stats are available
+        if norm_stats:
+            if 'target' in norm_stats:
+                historical = (historical - norm_stats['target']['mean']) / norm_stats['target']['std']
+            
+            if 'rainfall' in norm_stats:
+                rainfall = (rainfall - norm_stats['rainfall']['mean']) / norm_stats['rainfall']['std']
+                
+            if 't2m' in norm_stats:
+                temp = (temp - norm_stats['t2m']['mean']) / norm_stats['t2m']['std']
         
         # Derived features to match training
         t2m_max = temp + 5.0
@@ -189,11 +218,24 @@ async def predict(request: PredictionRequest):
         
         for i in range(min(request.horizon, result['median'].shape[1])):
             pred_date = base_date + timedelta(days=i + 1)
+            
+            # Denormalize predictions if stats available
+            median = float(result['median'][0, i])
+            lower = float(result['lower'][0, i])
+            upper = float(result['upper'][0, i])
+            
+            if norm_stats and 'target' in norm_stats:
+                target_mean = norm_stats['target']['mean']
+                target_std = norm_stats['target']['std']
+                median = median * target_std + target_mean
+                lower = lower * target_std + target_mean
+                upper = upper * target_std + target_mean
+            
             predictions.append({
                 "date": pred_date.strftime("%Y-%m-%d"),
-                "predicted_level": float(round(result['median'][0, i], 2)),
-                "confidence_low": float(round(result['lower'][0, i], 2)),
-                "confidence_high": float(round(result['upper'][0, i], 2))
+                "predicted_level": float(round(median, 2)),
+                "confidence_low": float(round(lower, 2)),
+                "confidence_high": float(round(upper, 2))
             })
         
         # Extract key factors (simplified since we removed attention for now)
