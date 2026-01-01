@@ -284,6 +284,101 @@ async def model_info():
     }
 
 
+class InterpretRequest(BaseModel):
+    station_code: str
+    historical_levels: List[float]
+
+
+class InterpretResponse(BaseModel):
+    station_code: str
+    feature_importance: Dict[str, float]
+    temporal_importance: List[float]
+    top_features: List[Dict[str, float]]
+    top_days: List[Dict[str, float]]
+    interpretation: str
+
+
+@app.post("/interpret", response_model=InterpretResponse)
+async def interpret_prediction(request: InterpretRequest):
+    """Get model interpretability data - which features and time steps matter most"""
+    global model, norm_stats
+    
+    if model is None:
+        raise HTTPException(status_code=503, detail="Model not loaded")
+    
+    if len(request.historical_levels) < 90:
+        raise HTTPException(
+            status_code=400, 
+            detail=f"Need at least 90 days of historical data, got {len(request.historical_levels)}"
+        )
+    
+    try:
+        historical = np.array(request.historical_levels[-90:])
+        
+        if norm_stats and 'target' in norm_stats:
+            historical = (historical - norm_stats['target']['mean']) / norm_stats['target']['std']
+        
+        historical_input = tf.constant(historical.reshape(1, 90, 1), dtype=tf.float32)
+        
+        full_historical = tf.concat([
+            historical_input,
+            tf.zeros((1, 90, 5), dtype=tf.float32)
+        ], axis=-1)
+        
+        inputs = {
+            'historical': full_historical,
+            'future': tf.zeros((1, 30, 5), dtype=tf.float32),
+            'static': tf.zeros((1, 4), dtype=tf.float32)
+        }
+        
+        with tf.GradientTape() as tape:
+            tape.watch(inputs['historical'])
+            predictions = model(inputs, training=False)
+        
+        gradients = tape.gradient(predictions, inputs['historical'])
+        
+        feature_names = ['level', 'rainfall', 'temp', 't2m_max', 't2m_min', 'month']
+        feature_importance_raw = tf.reduce_mean(tf.abs(gradients), axis=[0, 1]).numpy()
+        
+        total_importance = feature_importance_raw.sum()
+        if total_importance > 0:
+            feature_importance_raw = feature_importance_raw / total_importance
+        
+        feature_importance = {
+            name: float(round(imp, 4)) 
+            for name, imp in zip(feature_names, feature_importance_raw)
+        }
+        
+        temporal_importance_raw = tf.reduce_mean(tf.abs(gradients), axis=[0, 2]).numpy()
+        temporal_max = temporal_importance_raw.max()
+        if temporal_max > 0:
+            temporal_importance_raw = temporal_importance_raw / temporal_max
+        temporal_importance = [float(round(t, 4)) for t in temporal_importance_raw]
+        
+        sorted_features = sorted(feature_importance.items(), key=lambda x: x[1], reverse=True)
+        top_features = [{"name": f[0], "importance": f[1]} for f in sorted_features[:3]]
+        
+        sorted_days = sorted(enumerate(temporal_importance), key=lambda x: x[1], reverse=True)
+        top_days = [{"day": d[0] + 1, "importance": d[1]} for d in sorted_days[:10]]
+        
+        interpretation = f"The model relies most heavily on {top_features[0]['name']} data. "
+        interpretation += f"Recent days (particularly day {top_days[0]['day']}) have the strongest influence on forecasts. "
+        if feature_importance.get('rainfall', 0) > 0.15:
+            interpretation += "Rainfall patterns significantly affect predictions."
+        
+        return InterpretResponse(
+            station_code=request.station_code,
+            feature_importance=feature_importance,
+            temporal_importance=temporal_importance,
+            top_features=top_features,
+            top_days=top_days,
+            interpretation=interpretation
+        )
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)
