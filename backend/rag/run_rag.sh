@@ -23,4 +23,4 @@ export RAG_PORT="${RAG_PORT:-8001}"
 
 # Run the service
 echo "Starting RAG service on port $RAG_PORT..."
-python rag_service.py
+python3 rag_service.py

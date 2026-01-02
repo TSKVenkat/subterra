@@ -140,14 +140,7 @@ class _PolicyDashboardState extends State<PolicyDashboard> {
                             },
                           ),
                           const SizedBox(width: 16),
-                          IconButton(
-                            icon: const Icon(Icons.notifications_outlined),
-                            onPressed: () {},
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.account_circle_outlined),
-                            onPressed: () {},
-                          ),
+                          // Icons removed as per request
                         ],
                       ),
                     ),

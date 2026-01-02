@@ -2,6 +2,8 @@ import axios from 'axios';
 import { logger } from '../utils/logger.js';
 
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent';
+const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
+const OPENROUTER_MODEL = 'google/gemma-3-27b-it:free';
 
 /**
  * Gemini API Service for AI-powered insights
@@ -18,6 +20,45 @@ export class GeminiService {
 
     get apiKey() {
         return process.env.GEMINI_API_KEY;
+    }
+
+    get openRouterKey() {
+        return process.env.OPENROUTER_API_KEY;
+    }
+
+    /**
+     * Call OpenRouter API as fallback
+     */
+    async callOpenRouter(messages) {
+        if (!this.openRouterKey) {
+            logger.warn('OpenRouter API key not configured');
+            throw new Error('OpenRouter API key missing');
+        }
+
+        try {
+            logger.info('Falling back to OpenRouter...');
+            const response = await this.axiosInstance.post(
+                OPENROUTER_URL,
+                {
+                    model: OPENROUTER_MODEL,
+                    messages: messages,
+                    temperature: 0.7,
+                    max_tokens: 2048
+                },
+                {
+                    headers: {
+                        'Authorization': `Bearer ${this.openRouterKey}`,
+                        'HTTP-Referer': 'https://subterra.app', // Required by OpenRouter
+                        'X-Title': 'Subterra'
+                    }
+                }
+            );
+
+            return response.data?.choices?.[0]?.message?.content;
+        } catch (error) {
+            logger.error('OpenRouter API error:', error.message);
+            throw error;
+        }
     }
 
     /**
@@ -53,6 +94,22 @@ export class GeminiService {
 
         } catch (error) {
             logger.error('Gemini API error:', error.message);
+
+            // Fallback to OpenRouter if 429 or other error
+            if (this.openRouterKey) {
+                try {
+                    const prompt = this.buildInsightPrompt(stateCode, stateData, language);
+                    const content = await this.callOpenRouter([
+                        { role: 'user', content: prompt }
+                    ]);
+                    if (content) {
+                        return this.parseInsightResponse(stateCode, content, language);
+                    }
+                } catch (fallbackError) {
+                    logger.error('Fallback failed:', fallbackError.message);
+                }
+            }
+
             return this.generateFallbackInsight(stateCode, stateData, language);
         }
     }
@@ -131,6 +188,21 @@ Focus on practical, implementable solutions.
 
         } catch (error) {
             logger.error('Gemini API error:', error.message);
+
+            // Fallback to OpenRouter
+            if (this.openRouterKey) {
+                try {
+                    const content = await this.callOpenRouter([
+                        { role: 'user', content: prompt }
+                    ]);
+                    if (content) {
+                        return this.parseInsightResponse(stateCode, content, language);
+                    }
+                } catch (fallbackError) {
+                    logger.error('Fallback failed:', fallbackError.message);
+                }
+            }
+
             throw error;
         }
     }
@@ -235,13 +307,7 @@ Keep language simple for rural farmers.
      * Policy Chat Agent - chat with context and tool use
      */
     async chatWithPolicyAgent(message, context = {}) {
-        if (!this.apiKey) {
-            return {
-                response: "I'm sorry, the AI service is not configured. Please contact your administrator.",
-                toolsCalled: [],
-                error: true
-            };
-        }
+        // ... (RAG logic remains same)
 
         // Query RAG for relevant document context
         let ragContext = '';
@@ -257,30 +323,51 @@ Keep language simple for rural farmers.
             logger.warn('RAG query failed, proceeding without document context:', ragError.message);
         }
 
-        const systemPrompt = `You are SubterraGPT, an AI assistant for water resource policy makers in India.
-You have access to real-time groundwater data, scenario simulations, alert systems, and uploaded policy documents.
-Current context: State: ${context.state || 'All India'}, Region: ${context.regionCode || 'National'}
+        const systemPrompt = `You are SubterraGPT, an expert water resource policy advisor for India.
+You have direct access to real-time groundwater data, simulations, and official reports.
+Current focus: State: ${context.state || 'All India'}, Region: ${context.regionCode || 'National'}
 
-When users ask about:
-- Current water status: Provide statistics and risk levels
-- Predictions: Explain trends and forecasts
-- Simulations: Describe scenario outcomes
-- Alerts: List active alerts and recommendations
-- Documents/Reports: Reference the provided document excerpts
+Guidelines:
+- Speak with authority and directness.
+- DO NOT mention "provided documents", "context provided", or "initial context".
+- Instead of "The documents show...", say "Data for Karnataka indicates..." or "According to the 2023 report...".
+- If asked about a specific state (e.g., Karnataka), focus ONLY on that state unless comparison is requested.
+- Use the provided data to answer directly.
+- Be concise and professional.
 
-If document excerpts are provided, cite them in your response with [1], [2] etc.
-Be concise, data-driven, and provide actionable insights.
-If you don't have specific data, say so clearly.`;
+When citing sources, integrate them naturally (e.g., "As seen in the CGWB 2023 report [1]...") rather than listing them as external attachments.`;
+
+        const messages = [
+            { role: 'system', content: systemPrompt }, // OpenRouter uses 'system' role
+            { role: 'assistant', content: `Understood. I am ready to advise on water resources for ${context.state || 'India'}.` },
+            { role: 'user', content: this.buildContextualMessage(message, context, ragContext) }
+        ];
+
+        // Gemini format
+        const geminiContents = [
+            { role: 'user', parts: [{ text: systemPrompt }] },
+            { role: 'model', parts: [{ text: `Understood. I am ready to advise on water resources for ${context.state || 'India'}.` }] },
+            { role: 'user', parts: [{ text: this.buildContextualMessage(message, context, ragContext) }] }
+        ];
+
+        if (!this.apiKey) {
+            // Try OpenRouter directly if no Gemini key
+            if (this.openRouterKey) {
+                try {
+                    const content = await this.callOpenRouter(messages);
+                    return { response: content, toolsCalled, error: false };
+                } catch (e) {
+                    return { response: "AI service unavailable.", toolsCalled, error: true };
+                }
+            }
+            return { response: "AI service not configured.", toolsCalled, error: true };
+        }
 
         try {
             const response = await this.axiosInstance.post(
                 `${GEMINI_URL}?key=${this.apiKey}`,
                 {
-                    contents: [
-                        { role: 'user', parts: [{ text: systemPrompt }] },
-                        { role: 'model', parts: [{ text: 'Understood. I am SubterraGPT, ready to assist with water resource management. How can I help you today?' }] },
-                        { role: 'user', parts: [{ text: this.buildContextualMessage(message, context, ragContext) }] }
-                    ],
+                    contents: geminiContents,
                     generationConfig: {
                         temperature: 0.7,
                         maxOutputTokens: 1024,
@@ -302,6 +389,17 @@ If you don't have specific data, say so clearly.`;
 
         } catch (error) {
             logger.error('Policy agent chat error:', error.message);
+
+            // Fallback to OpenRouter
+            if (this.openRouterKey) {
+                try {
+                    const content = await this.callOpenRouter(messages);
+                    return { response: content, toolsCalled, error: false };
+                } catch (fallbackError) {
+                    logger.error('Fallback failed:', fallbackError.message);
+                }
+            }
+
             return {
                 response: `I encountered an error processing your request: ${error.message}. Please try again.`,
                 toolsCalled,
@@ -346,15 +444,9 @@ If you don't have specific data, say so clearly.`;
      * Research AI Assistant - chat with data analysis context
      */
     async chatWithResearchAgent(message, context = {}) {
-        if (!this.apiKey) {
-            return {
-                response: "I'm sorry, the AI service is not configured. Please contact your administrator.",
-                toolsCalled: [],
-                error: true
-            };
-        }
+        // ... (RAG logic remains same)
 
-        // Query RAG for relevant research papers/reports
+        // Query RAG
         let ragContext = '';
         const toolsCalled = [];
         try {
@@ -389,15 +481,35 @@ When providing analysis:
 - Recommend visualization approaches
 - Point out potential confounding variables`;
 
+        const messages = [
+            { role: 'system', content: systemPrompt },
+            { role: 'assistant', content: 'I am SubterraGPT Research Assistant, ready to help with your groundwater research. I can assist with data analysis, methodology, and literature review. What would you like to explore?' },
+            { role: 'user', content: `${ragContext}\n\nResearch Question: ${message}` }
+        ];
+
+        const geminiContents = [
+            { role: 'user', parts: [{ text: systemPrompt }] },
+            { role: 'model', parts: [{ text: 'I am SubterraGPT Research Assistant, ready to help with your groundwater research. I can assist with data analysis, methodology, and literature review. What would you like to explore?' }] },
+            { role: 'user', parts: [{ text: `${ragContext}\n\nResearch Question: ${message}` }] }
+        ];
+
+        if (!this.apiKey) {
+            if (this.openRouterKey) {
+                try {
+                    const content = await this.callOpenRouter(messages);
+                    return { response: content, toolsCalled, error: false };
+                } catch (e) {
+                    return { response: "AI service unavailable.", toolsCalled, error: true };
+                }
+            }
+            return { response: "AI service not configured.", toolsCalled, error: true };
+        }
+
         try {
             const response = await this.axiosInstance.post(
                 `${GEMINI_URL}?key=${this.apiKey}`,
                 {
-                    contents: [
-                        { role: 'user', parts: [{ text: systemPrompt }] },
-                        { role: 'model', parts: [{ text: 'I am SubterraGPT Research Assistant, ready to help with your groundwater research. I can assist with data analysis, methodology, and literature review. What would you like to explore?' }] },
-                        { role: 'user', parts: [{ text: `${ragContext}\n\nResearch Question: ${message}` }] }
-                    ],
+                    contents: geminiContents,
                     generationConfig: {
                         temperature: 0.5,
                         maxOutputTokens: 1500,
@@ -419,6 +531,17 @@ When providing analysis:
 
         } catch (error) {
             logger.error('Research agent chat error:', error.message);
+
+            // Fallback to OpenRouter
+            if (this.openRouterKey) {
+                try {
+                    const content = await this.callOpenRouter(messages);
+                    return { response: content, toolsCalled, error: false };
+                } catch (fallbackError) {
+                    logger.error('Fallback failed:', fallbackError.message);
+                }
+            }
+
             return {
                 response: `I encountered an error: ${error.message}. Please try again.`,
                 toolsCalled,

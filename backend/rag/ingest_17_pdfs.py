@@ -19,7 +19,8 @@ def ingest_pdf(file_path: str) -> dict:
     try:
         with open(file_path, 'rb') as f:
             files = {'file': (os.path.basename(file_path), f, 'application/pdf')}
-            response = requests.post(f"{RAG_SERVICE_URL}/ingest", files=files, timeout=120)
+            # Increased timeout to 600s (10 min) to allow for model loading on first run
+            response = requests.post(f"{RAG_SERVICE_URL}/ingest", files=files, timeout=3000)
             response.raise_for_status()
             return response.json()
     except requests.exceptions.RequestException as e:
@@ -46,11 +47,13 @@ def find_17_pdfs(directory: str) -> list:
 
 
 def main():
+    global RAG_SERVICE_URL
+    
     parser = argparse.ArgumentParser(description="Ingest PDFs starting with '17' into RAG service")
     parser.add_argument(
         "--directory", "-d",
-        default=".",
-        help="Directory to scan for PDFs (default: current directory)"
+        default=os.path.expanduser("~/Downloads"),
+        help="Directory to scan for PDFs (default: ~/Downloads)"
     )
     parser.add_argument(
         "--rag-url",
@@ -66,7 +69,6 @@ def main():
     args = parser.parse_args()
     
     # Update RAG URL if provided
-    global RAG_SERVICE_URL
     RAG_SERVICE_URL = args.rag_url
     
     print(f"Scanning directory: {os.path.abspath(args.directory)}")
@@ -108,6 +110,8 @@ def main():
     
     for i, pdf_path in enumerate(pdfs, 1):
         print(f"\n[{i}/{len(pdfs)}] Ingesting: {os.path.basename(pdf_path)}")
+        if i == 1:
+            print("  (This may take a few minutes if the embedding model is loading for the first time...)")
         result = ingest_pdf(pdf_path)
         
         if "error" in result:
