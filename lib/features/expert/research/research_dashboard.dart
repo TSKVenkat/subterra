@@ -271,154 +271,205 @@ class _ResearchDashboardState extends State<ResearchDashboard> {
   }
 
   Widget _buildAnalyticsPage() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 1. Key Metrics & Trends
-          FutureBuilder<Map<String, dynamic>>(
-            key: ValueKey('stats_$_selectedState'),
-            future: _expertService.getDataStats(states: [_selectedState]),
-            builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Center(child: CircularProgressIndicator(color: _primaryColor));
-              }
-              if (snapshot.hasError) {
-                return Text('Error: ${snapshot.error}');
-              }
-
-              final stats = snapshot.data?['dataStats'] ?? {};
-              final trendData = List<Map<String, dynamic>>.from(stats['trendData'] ?? []);
-              final districtStats = List<Map<String, dynamic>>.from(stats['districtStats'] ?? []);
-
-              return Column(
-                children: [
-                  // Key Metrics Cards
-                  _buildStatsGrid(stats),
-                  const SizedBox(height: 24),
-
-                  // Trend Line Chart
-                  _buildChartCard(
-                    title: 'Groundwater Trends (30 Days)',
-                    icon: Icons.show_chart,
-                    child: SizedBox(
-                      height: 300,
-                      child: TrendLineChart(trendData: trendData),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-
-                  // District Comparison
-                  _buildChartCard(
-                    title: 'District-wise Average Levels',
-                    icon: Icons.bar_chart,
-                    child: SizedBox(
-                      height: 300,
-                      child: DistrictBarChart(districtStats: districtStats),
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 24),
-
-          // 2. Interactive Map & Anomalies
-          Row(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isMobile = constraints.maxWidth < 600;
+        final padding = isMobile ? 16.0 : 24.0;
+        
+        return SingleChildScrollView(
+          padding: EdgeInsets.all(padding),
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Map (Takes 60% width on wide screens)
-              Expanded(
-                flex: 3,
-                child: FutureBuilder<List<Map<String, dynamic>>>(
-                  key: ValueKey('map_$_selectedState'),
-                  future: _expertService.getDataset(states: [_selectedState], limit: 500),
-                  builder: (context, snapshot) {
-                    if (!snapshot.hasData) return const SizedBox();
-                    return _buildChartCard(
-                      title: 'Station Map',
-                      icon: Icons.map,
-                      child: SizedBox(
-                        height: 400,
-                        child: ResearchMap(stations: snapshot.data!),
-                      ),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(width: 24),
+              // 1. Key Metrics & Trends
+              FutureBuilder<Map<String, dynamic>>(
+                key: ValueKey('stats_$_selectedState'),
+                future: _expertService.getDataStats(states: [_selectedState]),
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(child: CircularProgressIndicator(color: _primaryColor));
+                  }
+                  if (snapshot.hasError) {
+                    return Text('Error: ${snapshot.error}');
+                  }
 
-              // Anomalies (Takes 40% width)
-              Expanded(
-                flex: 2,
-                child: Column(
-                  children: [
-                     _buildChartCard(
-                      title: 'Recent Anomalies',
-                      icon: Icons.warning_amber,
-                      child: SizedBox(
-                        height: 400,
-                        child: AnomalyTable(
-                          expertService: _expertService,
-                          stateCode: _selectedState,
+                  final stats = snapshot.data?['dataStats'] ?? {};
+                  final trendData = List<Map<String, dynamic>>.from(stats['trendData'] ?? []);
+                  final districtStats = List<Map<String, dynamic>>.from(stats['districtStats'] ?? []);
+
+                  return Column(
+                    children: [
+                      // Key Metrics Cards - Wrap for mobile
+                      _buildStatsGrid(stats, isMobile),
+                      SizedBox(height: isMobile ? 16 : 24),
+
+                      // Trend Line Chart
+                      _buildChartCard(
+                        title: 'Groundwater Trends',
+                        icon: Icons.show_chart,
+                        child: SizedBox(
+                          height: isMobile ? 200 : 300,
+                          child: TrendLineChart(trendData: trendData),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 24),
-                    _buildChartCard(
-                      title: 'Correlations',
-                      icon: Icons.insights,
-                      child: SizedBox(
-                        height: 400,
-                        child: CorrelationChart(
-                          expertService: _expertService,
-                          stateCode: _selectedState,
+                      SizedBox(height: isMobile ? 16 : 24),
+
+                      // District Comparison
+                      _buildChartCard(
+                        title: 'District Comparison',
+                        icon: Icons.bar_chart,
+                        child: SizedBox(
+                          height: isMobile ? 250 : 300,
+                          child: DistrictBarChart(districtStats: districtStats),
                         ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+              SizedBox(height: isMobile ? 16 : 24),
+
+              // 2. Map & Anomalies - Stack on mobile, Row on desktop
+              if (isMobile) ...[
+                // Mobile: Stacked layout
+                _buildMapSection(),
+                const SizedBox(height: 16),
+                _buildAnomaliesSection(),
+                const SizedBox(height: 16),
+                _buildCorrelationsSection(),
+              ] else ...[
+                // Desktop: Side-by-side
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(flex: 3, child: _buildMapSection()),
+                    const SizedBox(width: 24),
+                    Expanded(
+                      flex: 2,
+                      child: Column(
+                        children: [
+                          _buildAnomaliesSection(),
+                          const SizedBox(height: 24),
+                          _buildCorrelationsSection(),
+                        ],
                       ),
                     ),
                   ],
                 ),
-              ),
+              ],
             ],
           ),
-        ],
+        );
+      },
+    );
+  }
+
+  Widget _buildMapSection() {
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      key: ValueKey('map_$_selectedState'),
+      future: _expertService.getStations(state: _selectedState, limit: 100),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return _buildChartCard(
+            title: 'Station Map',
+            icon: Icons.map,
+            child: const SizedBox(
+              height: 300,
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          );
+        }
+        if (!snapshot.hasData || snapshot.data!.isEmpty) {
+          return _buildChartCard(
+            title: 'Station Map',
+            icon: Icons.map,
+            child: const SizedBox(
+              height: 300,
+              child: Center(child: Text('No stations found')),
+            ),
+          );
+        }
+        return _buildChartCard(
+          title: 'Station Map',
+          icon: Icons.map,
+          child: SizedBox(
+            height: 300,
+            child: ResearchMap(stations: snapshot.data!),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildAnomaliesSection() {
+    return _buildChartCard(
+      title: 'Recent Anomalies',
+      icon: Icons.warning_amber,
+      child: SizedBox(
+        height: 300,
+        child: AnomalyTable(
+          expertService: _expertService,
+          stateCode: _selectedState,
+        ),
       ),
     );
   }
 
-  Widget _buildStatsGrid(Map<String, dynamic> stats) {
-    return Row(
-      children: [
-        _buildStatCard('Total Records', '${stats['totalRecords'] ?? 0}', Icons.list),
-        const SizedBox(width: 16),
-        _buildStatCard('Stations', '${stats['uniqueStations'] ?? 0}', Icons.location_on),
-        const SizedBox(width: 16),
-        _buildStatCard('Avg Level', '${stats['levelStats']?['mean'] ?? 0}m', Icons.water_drop),
-        const SizedBox(width: 16),
-        _buildStatCard('Districts', '${stats['districtStats']?.length ?? 0}', Icons.map),
-      ],
+  Widget _buildCorrelationsSection() {
+    return _buildChartCard(
+      title: 'Correlations',
+      icon: Icons.insights,
+      child: SizedBox(
+        height: 300,
+        child: CorrelationChart(
+          expertService: _expertService,
+          stateCode: _selectedState,
+        ),
+      ),
     );
   }
 
-  Widget _buildStatCard(String label, String value, IconData icon) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.grey.shade200),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, color: _primaryColor, size: 20),
-            const SizedBox(height: 8),
-            Text(value, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-            Text(label, style: TextStyle(color: Colors.grey.shade600, fontSize: 12)),
-          ],
-        ),
+  Widget _buildStatsGrid(Map<String, dynamic> stats, bool isMobile) {
+    final cards = [
+      _buildStatCard('Records', '${stats['totalRecords'] ?? 0}', Icons.list, isMobile),
+      _buildStatCard('Stations', '${stats['uniqueStations'] ?? 0}', Icons.location_on, isMobile),
+      _buildStatCard('Avg Level', '${stats['levelStats']?['mean'] ?? 0}m', Icons.water_drop, isMobile),
+      _buildStatCard('Districts', '${stats['districtStats']?.length ?? 0}', Icons.map, isMobile),
+    ];
+
+    if (isMobile) {
+      // Mobile: 2x2 Grid
+      return Column(
+        children: [
+          Row(children: [Expanded(child: cards[0]), const SizedBox(width: 8), Expanded(child: cards[1])]),
+          const SizedBox(height: 8),
+          Row(children: [Expanded(child: cards[2]), const SizedBox(width: 8), Expanded(child: cards[3])]),
+        ],
+      );
+    } else {
+      // Desktop: Single Row
+      return Row(
+        children: cards.map((c) => Expanded(child: Padding(padding: const EdgeInsets.only(right: 16), child: c))).toList(),
+      );
+    }
+  }
+
+  Widget _buildStatCard(String label, String value, IconData icon, bool isMobile) {
+    return Container(
+      padding: EdgeInsets.all(isMobile ? 12 : 16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: _primaryColor, size: isMobile ? 18 : 20),
+          SizedBox(height: isMobile ? 4 : 8),
+          Text(value, style: TextStyle(fontSize: isMobile ? 18 : 24, fontWeight: FontWeight.bold)),
+          Text(label, style: TextStyle(color: Colors.grey.shade600, fontSize: isMobile ? 10 : 12)),
+        ],
       ),
     );
   }

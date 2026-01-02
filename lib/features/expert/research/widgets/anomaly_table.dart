@@ -21,134 +21,93 @@ class _AnomalyTableState extends State<AnomalyTable> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Controls
-          Row(
-            children: [
-              // Active Filter Display
-              if (widget.stateCode != null) ...[
-                Chip(
-                  label: Text('State: ${widget.stateCode}'),
-                  backgroundColor: Colors.teal.shade50,
-                  labelStyle: TextStyle(color: Colors.teal.shade800, fontWeight: FontWeight.bold),
-                  side: BorderSide.none,
-                ),
-                const SizedBox(width: 24),
-              ],
-              const SizedBox(width: 24),
-              // Threshold slider
-              Text('Threshold: ${_threshold.toStringAsFixed(1)}σ'),
-              SizedBox(
-                width: 200,
-                child: Slider(
-                  value: _threshold,
-                  min: 1.5,
-                  max: 4.0,
-                  divisions: 5,
-                  onChanged: (value) => setState(() => _threshold = value),
-                ),
-              ),
-              const Spacer(),
-              ElevatedButton.icon(
-                onPressed: () => setState(() {}),
-                icon: const Icon(Icons.refresh),
-                label: const Text('Refresh'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-
-          // Anomalies Table
-          Expanded(
-            child: Card(
-              child: FutureBuilder<List<Map<String, dynamic>>>(
-                future: widget.expertService.getAnomalies(
-                  state: widget.stateCode,
-                  threshold: _threshold,
-                ),
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-
-                  if (snapshot.hasError) {
-                    return Center(child: Text('Error: ${snapshot.error}'));
-                  }
-
-                  final anomalies = snapshot.data ?? [];
-
-                  if (anomalies.isEmpty) {
-                    return Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.check_circle, size: 64, color: Colors.green.shade300),
-                          const SizedBox(height: 16),
-                          Text(
-                            'No anomalies detected',
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'All readings are within ${_threshold.toStringAsFixed(1)} standard deviations',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    );
-                  }
-
-                  return SingleChildScrollView(
-                    child: DataTable(
-                      columns: const [
-                        DataColumn(label: Text('Severity')),
-                        DataColumn(label: Text('Station Code')),
-                        DataColumn(label: Text('Level (m)')),
-                        DataColumn(label: Text('Z-Score')),
-                        DataColumn(label: Text('Deviation')),
-                        DataColumn(label: Text('Timestamp')),
-                      ],
-                      rows: anomalies.map((a) => _buildAnomalyRow(a)).toList(),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-        ],
+    // Compact layout for embedded dashboard use
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      future: widget.expertService.getAnomalies(
+        state: widget.stateCode,
+        threshold: _threshold,
       ),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        if (snapshot.hasError) {
+          return Center(
+            child: Text(
+              'Error loading anomalies',
+              style: TextStyle(color: Colors.grey.shade600),
+            ),
+          );
+        }
+
+        final anomalies = snapshot.data ?? [];
+
+        if (anomalies.isEmpty) {
+          return Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.check_circle_outline, size: 48, color: Colors.green.shade400),
+                const SizedBox(height: 12),
+                Text(
+                  'No anomalies detected',
+                  style: TextStyle(
+                    color: Colors.grey.shade700,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+
+        // Use ListView for compact display
+        return ListView.separated(
+          padding: const EdgeInsets.all(8),
+          itemCount: anomalies.take(10).length, // Limit to 10 for compact view
+          separatorBuilder: (_, __) => const Divider(height: 1),
+          itemBuilder: (context, index) {
+            final a = anomalies[index];
+            return _buildAnomalyTile(a);
+          },
+        );
+      },
     );
   }
 
-  DataRow _buildAnomalyRow(Map<String, dynamic> anomaly) {
+  Widget _buildAnomalyTile(Map<String, dynamic> anomaly) {
     final severity = anomaly['severity'] ?? 'WARNING';
-    final color = severity == 'CRITICAL' ? Colors.red : Colors.orange;
+    final isCritical = severity == 'CRITICAL';
+    final color = isCritical ? Colors.red.shade700 : Colors.orange.shade700;
 
-    return DataRow(
-      cells: [
-        DataCell(
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(4),
-            ),
-            child: Text(
-              severity,
-              style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 11),
-            ),
-          ),
+    return ListTile(
+      dense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      leading: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(12),
         ),
-        DataCell(Text(anomaly['stationCode'] ?? '')),
-        DataCell(Text('${(anomaly['level'] as num?)?.toStringAsFixed(2) ?? "N/A"}m')),
-        DataCell(Text((anomaly['zScore'] as num?)?.toStringAsFixed(2) ?? 'N/A')),
-        DataCell(Text('${(anomaly['deviation'] as num?)?.toStringAsFixed(2) ?? "N/A"}m')),
-        DataCell(Text(anomaly['timestamp'] ?? '')),
-      ],
+        child: Text(
+          severity,
+          style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 9),
+        ),
+      ),
+      title: Text(
+        anomaly['stationCode'] ?? 'Unknown',
+        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+      ),
+      subtitle: Text(
+        'Level: ${(anomaly['level'] as num?)?.toStringAsFixed(2) ?? "N/A"}m  •  Z: ${(anomaly['zScore'] as num?)?.toStringAsFixed(1) ?? "N/A"}',
+        style: TextStyle(color: Colors.grey.shade600, fontSize: 10),
+      ),
+      trailing: Text(
+        '${(anomaly['deviation'] as num?)?.toStringAsFixed(1) ?? "?"}m',
+        style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 11),
+      ),
     );
   }
 }

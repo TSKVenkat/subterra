@@ -35,8 +35,9 @@ class TrendLineChart extends StatelessWidget {
           horizontalInterval: range / 5,
           getDrawingHorizontalLine: (value) {
             return FlLine(
-              color: Colors.grey.shade200,
+              color: Colors.grey.withOpacity(0.1),
               strokeWidth: 1,
+              dashArray: [5, 5],
             );
           },
         ),
@@ -47,7 +48,7 @@ class TrendLineChart extends StatelessWidget {
           bottomTitles: AxisTitles(
             sideTitles: SideTitles(
               showTitles: true,
-              reservedSize: 30,
+              reservedSize: 32,
               interval: 86400000 * 5, // 5 days
               getTitlesWidget: (value, meta) {
                 final date = DateTime.fromMillisecondsSinceEpoch(value.toInt());
@@ -57,7 +58,8 @@ class TrendLineChart extends StatelessWidget {
                     DateFormat('MMM d').format(date),
                     style: TextStyle(
                       color: Colors.grey.shade600,
-                      fontSize: 12,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 );
@@ -74,7 +76,7 @@ class TrendLineChart extends StatelessWidget {
                   value.toStringAsFixed(1),
                   style: TextStyle(
                     color: Colors.grey.shade600,
-                    fontSize: 12,
+                    fontSize: 11,
                   ),
                 );
               },
@@ -90,29 +92,48 @@ class TrendLineChart extends StatelessWidget {
           LineChartBarData(
             spots: points,
             isCurved: true,
-            color: Colors.teal,
+            curveSmoothness: 0.35,
+            color: const Color(0xFF00695C), // Teal 800
             barWidth: 3,
             isStrokeCapRound: true,
-            dotData: const FlDotData(show: false),
+            dotData: FlDotData(
+              show: true,
+              getDotPainter: (spot, percent, barData, index) {
+                return FlDotCirclePainter(
+                  radius: 4,
+                  color: Colors.white,
+                  strokeWidth: 2,
+                  strokeColor: const Color(0xFF00695C),
+                );
+              },
+            ),
             belowBarData: BarAreaData(
               show: true,
-              color: Colors.teal.withOpacity(0.1),
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  const Color(0xFF00695C).withOpacity(0.3),
+                  const Color(0xFF00695C).withOpacity(0.0),
+                ],
+              ),
             ),
           ),
         ],
         lineTouchData: LineTouchData(
           touchTooltipData: LineTouchTooltipData(
-            getTooltipColor: (spot) => Colors.blueGrey.shade800,
+            getTooltipColor: (spot) => const Color(0xFF263238),
             getTooltipItems: (touchedSpots) {
               return touchedSpots.map((spot) {
                 final date = DateTime.fromMillisecondsSinceEpoch(spot.x.toInt());
                 return LineTooltipItem(
                   '${DateFormat('MMM d').format(date)}\n${spot.y.toStringAsFixed(2)}m',
-                  const TextStyle(color: Colors.white),
+                  const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
                 );
               }).toList();
             },
           ),
+          handleBuiltInTouches: true,
         ),
       ),
     );

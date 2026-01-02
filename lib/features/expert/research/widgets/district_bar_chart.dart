@@ -17,18 +17,22 @@ class DistrictBarChart extends StatelessWidget {
         ? districtStats.sublist(0, 10) 
         : districtStats;
 
+    // Dynamic bar width based on count
+    final barWidth = displayStats.length < 5 ? 40.0 : 16.0;
+
     return BarChart(
       BarChartData(
         alignment: BarChartAlignment.spaceAround,
         maxY: (displayStats.map((d) => (d['avgLevel'] as num).toDouble()).reduce((a, b) => a > b ? a : b)) * 1.2,
+        minY: (displayStats.map((d) => (d['avgLevel'] as num).toDouble()).reduce((a, b) => a < b ? a : b)) * 1.2,
         barTouchData: BarTouchData(
           enabled: true,
           touchTooltipData: BarTouchTooltipData(
-            getTooltipColor: (group) => Colors.blueGrey.shade800,
+            getTooltipColor: (group) => const Color(0xFF263238),
             getTooltipItem: (group, groupIndex, rod, rodIndex) {
               return BarTooltipItem(
                 '${displayStats[groupIndex]['district']}\n${rod.toY.toStringAsFixed(2)}m',
-                const TextStyle(color: Colors.white),
+                const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
               );
             },
           ),
@@ -48,9 +52,9 @@ class DistrictBarChart extends StatelessWidget {
                     child: Text(
                       displayStats[index]['district'],
                       style: const TextStyle(
-                        color: Colors.black54,
+                        color: Colors.black87,
                         fontSize: 10,
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
@@ -66,7 +70,7 @@ class DistrictBarChart extends StatelessWidget {
               getTitlesWidget: (value, meta) {
                 return Text(
                   value.toStringAsFixed(0),
-                  style: const TextStyle(color: Colors.black54, fontSize: 10),
+                  style: TextStyle(color: Colors.grey.shade600, fontSize: 10),
                 );
               },
             ),
@@ -74,21 +78,44 @@ class DistrictBarChart extends StatelessWidget {
           topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
           rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
         ),
-        gridData: const FlGridData(show: false),
+        gridData: FlGridData(
+          show: true,
+          drawVerticalLine: false,
+          getDrawingHorizontalLine: (value) => FlLine(
+            color: Colors.grey.withOpacity(0.1),
+            strokeWidth: 1,
+            dashArray: [5, 5],
+          ),
+        ),
         borderData: FlBorderData(show: false),
         barGroups: displayStats.asMap().entries.map((entry) {
           final index = entry.key;
           final stat = entry.value;
           final level = (stat['avgLevel'] as num).toDouble();
+          final isNegative = level < 0;
           
           return BarChartGroupData(
             x: index,
             barRods: [
               BarChartRodData(
                 toY: level,
-                color: level < 0 ? Colors.red.shade400 : Colors.teal.shade400,
-                width: 16,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                gradient: LinearGradient(
+                  begin: Alignment.bottomCenter,
+                  end: Alignment.topCenter,
+                  colors: isNegative 
+                    ? [Colors.red.shade900, Colors.red.shade400]
+                    : [Colors.teal.shade900, Colors.teal.shade400],
+                ),
+                width: barWidth,
+                borderRadius: BorderRadius.vertical(
+                  top: Radius.circular(isNegative ? 0 : 4),
+                  bottom: Radius.circular(isNegative ? 4 : 0),
+                ),
+                backDrawRodData: BackgroundBarChartRodData(
+                  show: true,
+                  toY: 0, // Baseline
+                  color: Colors.grey.withOpacity(0.1),
+                ),
               ),
             ],
           );

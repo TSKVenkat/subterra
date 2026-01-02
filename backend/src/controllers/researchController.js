@@ -26,52 +26,75 @@ export class ResearchController {
         includeWeather = false,
         limit = 50000
     }) {
-        // Default to 7 days (matching existing cache keys)
-        const days = 7;
+        // Default to 365 days for research data (full year)
+        const days = 365;
 
-        // Default districts for each state (matching cron job locations)
-        const defaultDistricts = {
-            'Karnataka': 'Bangalore Urban',
-            'Maharashtra': 'Pune',
-            'Tamil Nadu': 'Chennai',
-            'Telangana': 'Hyderabad',
-            'Gujarat': 'Ahmedabad',
-            'Rajasthan': 'Jaipur',
-            'Madhya Pradesh': 'Bhopal',
-            'Uttar Pradesh': 'Lucknow',
-            'West Bengal': 'Kolkata',
-            'Kerala': 'Thiruvananthapuram',
-            'Andhra Pradesh': 'Visakhapatnam',
-            'Punjab': 'Ludhiana'
+        // Known districts for each state (same as PolicyController)
+        const STATE_DISTRICTS = {
+            'Tamil Nadu': ['Chennai', 'Coimbatore', 'Madurai', 'Salem', 'Tiruchirappalli'],
+            'Karnataka': ['Bangalore Urban', 'Mysore', 'Belgaum', 'Hubli', 'Mangalore'],
+            'Maharashtra': ['Pune', 'Mumbai', 'Nagpur', 'Nashik', 'Aurangabad'],
+            'Andhra Pradesh': ['Visakhapatnam', 'Vijayawada', 'Guntur', 'Nellore', 'Kurnool'],
+            'Gujarat': ['Ahmedabad', 'Surat', 'Vadodara', 'Rajkot', 'Bhavnagar'],
+            'Rajasthan': ['Jaipur', 'Udaipur', 'Jodhpur', 'Kota', 'Bikaner'],
+            'Uttar Pradesh': ['Lucknow', 'Varanasi', 'Kanpur', 'Agra', 'Meerut'],
+            'Madhya Pradesh': ['Indore', 'Bhopal', 'Gwalior', 'Jabalpur', 'Ujjain'],
+            'West Bengal': ['Kolkata', 'Howrah', 'Durgapur', 'Asansol', 'Siliguri'],
+            'Kerala': ['Thiruvananthapuram', 'Kochi', 'Kozhikode', 'Thrissur', 'Kannur'],
+            'Telangana': ['Hyderabad', 'Warangal', 'Karimnagar', 'Nizamabad', 'Khammam'],
+            'Odisha': ['Bhubaneswar', 'Cuttack', 'Baleshwar', 'Rourkela', 'Puri'],
+            'Punjab': ['Ludhiana', 'Amritsar', 'Jalandhar', 'Patiala', 'Bathinda'],
+            'Haryana': ['Gurgaon', 'Faridabad', 'Panipat', 'Ambala', 'Karnal']
         };
 
         // We primarily support fetching by State for the Research Portal
         const state = states && states.length > 0 ? states[0] : null;
-        let district = districts && districts.length > 0 ? districts[0] : '';
-
-        // Use default district if not specified
-        if (!district && state && defaultDistricts[state]) {
-            district = defaultDistricts[state];
-        }
+        const requestedDistrict = districts && districts.length > 0 ? districts[0] : null;
 
         if (!state) {
             logger.warn('ResearchController: No state provided for dataset fetch');
             return [];
         }
 
-        logger.info(`ResearchController: Fetching data for ${state}/${district} (${days} days)`);
+        // Determine which districts to fetch
+        let targetDistricts = [];
+        if (requestedDistrict) {
+            targetDistricts = [requestedDistrict];
+        } else {
+            // If no district specified, use the known list for the state
+            targetDistricts = STATE_DISTRICTS[state] || ['']; // Fallback to empty if state not found (might fail but better than nothing)
+            if (targetDistricts.length === 1 && targetDistricts[0] === '') {
+                logger.warn(`ResearchController: No known districts for ${state}, trying empty district (might fail)`);
+            }
+        }
+
+        logger.info(`ResearchController: Fetching data for ${state} - ${targetDistricts.length} districts (${days} days)`);
 
         try {
-            // Use wrisService.fetchReadings which has its own caching
-            const readings = await wrisService.fetchReadings('groundwater', state, district, days);
+            let allReadings = [];
 
-            logger.info(`ResearchController: Got ${readings ? readings.length : 0} records from WRIS`);
+            // Fetch for each district in parallel (or sequential if rate limits concern)
+            // Using sequential for now to be safe with API limits
+            for (const district of targetDistricts) {
+                try {
+                    logger.info(`ResearchController: Fetching for ${state}/${district}`);
+                    const readings = await wrisService.fetchReadings('groundwater', state, district, days);
+                    if (readings && readings.length > 0) {
+                        allReadings = allReadings.concat(readings);
+                    }
+                } catch (err) {
+                    logger.error(`ResearchController: Failed to fetch for ${district}: ${err.message}`);
+                    // Continue to next district
+                }
+            }
 
-            if (!readings || readings.length === 0) {
+            logger.info(`ResearchController: Got total ${allReadings.length} records from WRIS`);
+
+            if (allReadings.length === 0) {
                 return [];
             }
 
-            return this.applyMemoryFilters(readings, stationCodes);
+            return this.applyMemoryFilters(allReadings, stationCodes);
 
         } catch (error) {
             logger.error(`ResearchController: Error fetching data: ${error.message}`);
