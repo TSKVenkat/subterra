@@ -163,6 +163,7 @@ class Alert {
   final double threshold;
   final String alertType;
   final bool active;
+  final bool smsEnabled;
   final DateTime createdAt;
   final DateTime? lastTriggered;
 
@@ -175,6 +176,7 @@ class Alert {
     required this.threshold,
     required this.alertType,
     required this.active,
+    this.smsEnabled = true,
     required this.createdAt,
     this.lastTriggered,
   });
@@ -189,6 +191,7 @@ class Alert {
       threshold: (json['threshold'] as num).toDouble(),
       alertType: json['alertType'] as String,
       active: json['active'] as bool,
+      smsEnabled: json['smsEnabled'] as bool? ?? true,
       createdAt: DateTime.parse(json['createdAt'] as String),
       lastTriggered: json['lastTriggered'] != null
           ? DateTime.parse(json['lastTriggered'] as String)

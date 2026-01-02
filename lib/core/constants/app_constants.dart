@@ -1,9 +1,11 @@
+import '../config/env_config.dart';
+
 /// App-wide constants
 class AppConstants {
-  // API endpoints
-  static const String backendUrl = 'http://localhost:5000';
-  static const String graphqlEndpoint = '$backendUrl/graphql';
-  static const String mlInferenceUrl = 'http://localhost:8000';
+  // API endpoints - loaded from environment
+  static String get backendUrl => EnvConfig.backendUrl;
+  static String get graphqlEndpoint => EnvConfig.graphqlEndpoint;
+  static String get mlInferenceUrl => EnvConfig.mlInferenceUrl;
   
   // Cache settings
   static const String cacheBoxName = 'subterra_cache';

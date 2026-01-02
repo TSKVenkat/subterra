@@ -1,94 +1,51 @@
-import { verifyIdToken } from '../config/firebase.js';
 import { logger } from '../utils/logger.js';
 
 /**
- * Authentication Middleware
- * Verifies Firebase ID tokens
+ * GraphQL Authentication Middleware
+ * Validates JWT tokens and sets user context
  */
-export const authMiddleware = async (req, res, next) => {
-    try {
-        const authHeader = req.headers.authorization;
+export const authMiddleware = (resolverFunc, requireAuth = true) => {
+    return async (args, context) => {
+        // Extract token from context (set by express middleware)
+        const authHeader = context.headers?.authorization;
 
-        if (!authHeader || !authHeader.startsWith('Bearer ')) {
-            return res.status(401).json({ error: 'No token provided' });
+        if (requireAuth && !authHeader) {
+            throw new Error('Authentication required');
         }
 
-        const token = authHeader.split('Bearer ')[1];
-        const decodedToken = await verifyIdToken(token);
+        if (authHeader) {
+            const token = authHeader.replace('Bearer ', '');
 
-        req.user = {
-            uid: decodedToken.uid,
-            email: decodedToken.email,
-            phone: decodedToken.phone_number,
-            role: decodedToken.role || 'USER'
-        };
-
-        next();
-    } catch (error) {
-        logger.error('Auth middleware error:', error.message);
-        return res.status(401).json({ error: 'Invalid token' });
-    }
-};
-
-/**
- * Optional Auth - doesn't fail if no token
- */
-export const optionalAuth = async (req, res, next) => {
-    try {
-        const authHeader = req.headers.authorization;
-
-        if (authHeader && authHeader.startsWith('Bearer ')) {
-            const token = authHeader.split('Bearer ')[1];
-            const decodedToken = await verifyIdToken(token);
-
-            req.user = {
-                uid: decodedToken.uid,
-                email: decodedToken.email,
-                phone: decodedToken.phone_number,
-                role: decodedToken.role || 'USER'
-            };
+            try {
+                // Verify Firebase ID token
+                const admin = await import('firebase-admin');
+                if (admin.apps.length > 0) {
+                    const decodedToken = await admin.auth().verifyIdToken(token);
+                    context.userId = decodedToken.uid;
+                    context.email = decodedToken.email;
+                    context.verified = true;
+                }
+            } catch (error) {
+                logger.warn('Token verification failed:', error.message);
+                if (requireAuth) {
+                    throw new Error('Invalid authentication token');
+                }
+            }
         }
 
-        next();
-    } catch (error) {
-        // Continue without user
-        next();
-    }
-};
-
-/**
- * Role-Based Access Control
- */
-export const requireRole = (allowedRoles) => {
-    return (req, res, next) => {
-        if (!req.user) {
-            return res.status(401).json({ error: 'Authentication required' });
-        }
-
-        const userRole = req.user.role || 'USER';
-
-        if (!allowedRoles.includes(userRole)) {
-            logger.warn(`Access denied for user ${req.user.uid} with role ${userRole}`);
-            return res.status(403).json({
-                error: 'Insufficient permissions',
-                required: allowedRoles,
-                current: userRole
-            });
-        }
-
-        next();
+        // If no auth required or auth succeeded, proceed
+        return resolverFunc(args, context);
     };
 };
 
-// Role constants
-export const ROLES = {
-    GUEST: 'GUEST',
-    USER: 'USER',
-    OFFICER: 'OFFICER',
-    ADMIN: 'ADMIN'
+/**
+ * Express middleware to extract auth headers for GraphQL context
+ */
+export const extractAuthContext = (req) => {
+    return {
+        headers: req.headers,
+        userId: null,
+        email: null,
+        verified: false
+    };
 };
-
-// Predefined role sets
-export const ADMIN_ONLY = [ROLES.ADMIN];
-export const OFFICERS_AND_ADMIN = [ROLES.OFFICER, ROLES.ADMIN];
-export const AUTHENTICATED = [ROLES.USER, ROLES.OFFICER, ROLES.ADMIN];
