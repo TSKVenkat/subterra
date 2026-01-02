@@ -454,6 +454,7 @@ export const schema = buildSchema(`
     # Researcher Mutations
     generateAPIKey(userId: ID!): APIKey!
     revokeAPIKey(apiKey: String!, userId: ID!): Boolean!
+    researchAgentChat(message: String!, context: String): ChatResponse!
   }
 `);
 

@@ -339,6 +339,26 @@ class ExpertService {
     return await _graphqlQuery(mutation, {'userId': userId});
   }
 
+  /// Send chat message to Research Agent
+  Future<Map<String, dynamic>> sendResearchChatMessage(String message, String context) async {
+    final mutation = '''
+      mutation ResearchAgentChat(\$message: String!, \$context: String) {
+        researchAgentChat(message: \$message, context: \$context) {
+          response
+          toolsCalled
+          error
+        }
+      }
+    ''';
+
+    final result = await _graphqlQuery(mutation, {
+      'message': message,
+      'context': context,
+    });
+    
+    return result['researchAgentChat'] ?? {'response': 'No response', 'toolsCalled': [], 'error': true};
+  }
+
   // ============ HELPER METHODS ============
 
   Future<Map<String, dynamic>> _graphqlQuery(

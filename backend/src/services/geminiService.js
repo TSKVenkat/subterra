@@ -341,4 +341,89 @@ If you don't have specific data, say so clearly.`;
 
         return `${contextInfo}${ragContext}\n\nUser Question: ${message}`;
     }
+
+    /**
+     * Research AI Assistant - chat with data analysis context
+     */
+    async chatWithResearchAgent(message, context = {}) {
+        if (!this.apiKey) {
+            return {
+                response: "I'm sorry, the AI service is not configured. Please contact your administrator.",
+                toolsCalled: [],
+                error: true
+            };
+        }
+
+        // Query RAG for relevant research papers/reports
+        let ragContext = '';
+        const toolsCalled = [];
+        try {
+            const ragResults = await this.queryRAG(message, 5);
+            if (ragResults && ragResults.length > 0) {
+                ragContext = '\n\n### Relevant Research Documents:\n' +
+                    ragResults.map((r, i) => `[${i + 1}] From "${r.source}" (Page ${r.page}):\n${r.content}`).join('\n\n');
+                toolsCalled.push('RAG_SEARCH');
+            }
+        } catch (ragError) {
+            logger.warn('RAG query failed:', ragError.message);
+        }
+
+        const systemPrompt = `You are SubterraGPT Research Assistant, an AI helper for water science researchers.
+You specialize in:
+- Groundwater data analysis and interpretation
+- Statistical methodology suggestions (correlation, regression, time-series)
+- Research hypothesis formulation and testing
+- Literature review assistance
+- Data quality assessment
+
+Current research context:
+- Dataset: ${context.datasetName || 'Groundwater readings'}
+- Records: ${context.totalRecords || 'N/A'}
+- Date Range: ${context.dateRange || 'N/A'}
+- States: ${context.states?.join(', ') || 'All India'}
+
+When providing analysis:
+- Be scientifically rigorous
+- Suggest appropriate statistical tests
+- Cite document excerpts if provided [1], [2], etc.
+- Recommend visualization approaches
+- Point out potential confounding variables`;
+
+        try {
+            const response = await this.axiosInstance.post(
+                `${GEMINI_URL}?key=${this.apiKey}`,
+                {
+                    contents: [
+                        { role: 'user', parts: [{ text: systemPrompt }] },
+                        { role: 'model', parts: [{ text: 'I am SubterraGPT Research Assistant, ready to help with your groundwater research. I can assist with data analysis, methodology, and literature review. What would you like to explore?' }] },
+                        { role: 'user', parts: [{ text: `${ragContext}\n\nResearch Question: ${message}` }] }
+                    ],
+                    generationConfig: {
+                        temperature: 0.5,
+                        maxOutputTokens: 1500,
+                    }
+                }
+            );
+
+            const content = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
+
+            if (!content) {
+                throw new Error('Empty response from Gemini API');
+            }
+
+            return {
+                response: content,
+                toolsCalled,
+                error: false
+            };
+
+        } catch (error) {
+            logger.error('Research agent chat error:', error.message);
+            return {
+                response: `I encountered an error: ${error.message}. Please try again.`,
+                toolsCalled,
+                error: true
+            };
+        }
+    }
 }

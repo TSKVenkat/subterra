@@ -5,6 +5,7 @@ import 'widgets/data_explorer.dart';
 import 'widgets/correlation_chart.dart';
 import 'widgets/anomaly_table.dart';
 import 'widgets/api_key_manager.dart';
+import 'widgets/research_chat_widget.dart';
 
 /// Research Dashboard - Mobile-first responsive design
 class ResearchDashboard extends StatefulWidget {
@@ -17,6 +18,7 @@ class ResearchDashboard extends StatefulWidget {
 class _ResearchDashboardState extends State<ResearchDashboard> {
   int _selectedIndex = 0;
   final ExpertService _expertService = ExpertService();
+  bool _isChatOpen = false;
 
   @override
   Widget build(BuildContext context) {
@@ -34,7 +36,28 @@ class _ResearchDashboardState extends State<ResearchDashboard> {
           ),
         ],
       ),
-      body: _buildPageContent(),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => setState(() => _isChatOpen = !_isChatOpen),
+        icon: Icon(_isChatOpen ? Icons.close : Icons.science),
+        label: Text(_isChatOpen ? 'Close' : 'Ask AI'),
+        backgroundColor: const Color(0xFF6A0DAD),
+      ),
+      body: Stack(
+        children: [
+          _buildPageContent(),
+          if (_isChatOpen)
+            Positioned(
+              right: 16,
+              bottom: 80,
+              width: MediaQuery.of(context).size.width > 600 ? 400 : MediaQuery.of(context).size.width - 32,
+              height: 500,
+              child: ResearchChatWidget(
+                expertService: _expertService,
+                dataContext: {'states': [], 'totalRecords': 0},
+              ),
+            ),
+        ],
+      ),
       bottomNavigationBar: isWide ? null : NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) => setState(() => _selectedIndex = index),

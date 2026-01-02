@@ -276,5 +276,20 @@ export const resolvers = {
     revokeAPIKey: async ({ apiKey, userId }) => {
         return await authService.revokeApiKey(apiKey, userId);
     },
+
+    researchAgentChat: async ({ message, context }) => {
+        try {
+            const parsedContext = context ? JSON.parse(context) : {};
+            const result = await geminiService.chatWithResearchAgent(message, parsedContext);
+            return result;
+        } catch (error) {
+            logger.error('Research agent chat error:', error);
+            return {
+                response: `Error: ${error.message}`,
+                toolsCalled: [],
+                error: true
+            };
+        }
+    },
 };
 
