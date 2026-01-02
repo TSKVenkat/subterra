@@ -230,4 +230,81 @@ Keep language simple for rural farmers.
         };
         return languages[code] || 'English';
     }
+
+    /**
+     * Policy Chat Agent - chat with context and tool use
+     */
+    async chatWithPolicyAgent(message, context = {}) {
+        if (!this.apiKey) {
+            return {
+                response: "I'm sorry, the AI service is not configured. Please contact your administrator.",
+                toolsCalled: [],
+                error: true
+            };
+        }
+
+        const systemPrompt = `You are SubterraGPT, an AI assistant for water resource policy makers in India.
+You have access to real-time groundwater data, scenario simulations, and alert systems.
+Current context: State: ${context.state || 'All India'}, Region: ${context.regionCode || 'National'}
+
+When users ask about:
+- Current water status: Provide statistics and risk levels
+- Predictions: Explain trends and forecasts
+- Simulations: Describe scenario outcomes
+- Alerts: List active alerts and recommendations
+
+Be concise, data-driven, and provide actionable insights.
+If you don't have specific data, say so clearly.`;
+
+        try {
+            const response = await this.axiosInstance.post(
+                `${GEMINI_URL}?key=${this.apiKey}`,
+                {
+                    contents: [
+                        { role: 'user', parts: [{ text: systemPrompt }] },
+                        { role: 'model', parts: [{ text: 'Understood. I am SubterraGPT, ready to assist with water resource management. How can I help you today?' }] },
+                        { role: 'user', parts: [{ text: this.buildContextualMessage(message, context) }] }
+                    ],
+                    generationConfig: {
+                        temperature: 0.7,
+                        maxOutputTokens: 1024,
+                    }
+                }
+            );
+
+            const content = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
+
+            if (!content) {
+                throw new Error('Empty response from Gemini API');
+            }
+
+            return {
+                response: content,
+                toolsCalled: [],
+                error: false
+            };
+
+        } catch (error) {
+            logger.error('Policy agent chat error:', error.message);
+            return {
+                response: `I encountered an error processing your request: ${error.message}. Please try again.`,
+                toolsCalled: [],
+                error: true
+            };
+        }
+    }
+
+    buildContextualMessage(message, context) {
+        let contextInfo = '';
+
+        if (context.regionStats) {
+            contextInfo += `\nRegion Statistics:\n- Total stations: ${context.regionStats.total}\n- Critical: ${context.regionStats.critical}\n- Safe: ${context.regionStats.safe}\n- Risk Score: ${context.regionStats.riskScore}`;
+        }
+
+        if (context.recentAlerts && context.recentAlerts.length > 0) {
+            contextInfo += `\nRecent Alerts: ${context.recentAlerts.length} active`;
+        }
+
+        return `${contextInfo}\n\nUser Question: ${message}`;
+    }
 }

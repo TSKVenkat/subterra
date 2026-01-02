@@ -161,6 +161,7 @@ class GraphQLQueries {
         status
         createdAt
       }
+    }
   ''';
 
   static const String getUserReports = '''

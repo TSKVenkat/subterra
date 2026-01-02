@@ -7,6 +7,7 @@ import 'widgets/region_stats_card.dart';
 import 'widgets/district_ranking.dart';
 import 'widgets/bulk_alert_panel.dart';
 import 'widgets/user_reports_view.dart';
+import 'widgets/policy_chat_widget.dart';
 
 /// Policy Maker Dashboard - Main screen for government officials
 class PolicyDashboard extends StatefulWidget {
@@ -20,6 +21,7 @@ class _PolicyDashboardState extends State<PolicyDashboard> {
   int _selectedIndex = 0;
   String _selectedState = 'Karnataka';
   final ExpertService _expertService = ExpertService();
+  bool _isChatOpen = false;
 
   final List<String> _states = [
     'Karnataka',
@@ -37,118 +39,140 @@ class _PolicyDashboardState extends State<PolicyDashboard> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Row(
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => setState(() => _isChatOpen = !_isChatOpen),
+        icon: Icon(_isChatOpen ? Icons.close : Icons.smart_toy),
+        label: Text(_isChatOpen ? 'Close' : 'Ask AI'),
+        backgroundColor: Theme.of(context).colorScheme.primary,
+      ),
+      body: Stack(
         children: [
-          // Side Navigation
-          NavigationRail(
-            selectedIndex: _selectedIndex,
-            onDestinationSelected: (index) {
-              setState(() => _selectedIndex = index);
-            },
-            labelType: NavigationRailLabelType.all,
-            leading: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Column(
-                children: [
-                  const Icon(Icons.water_drop, color: Color(0xFF0077B6), size: 32),
-                  const SizedBox(height: 8),
-                  Text(
-                    'SUBTERRA',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: const Color(0xFF0077B6),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            destinations: const [
-              NavigationRailDestination(
-                icon: Icon(Icons.map_outlined),
-                selectedIcon: Icon(Icons.map),
-                label: Text('Heatmap'),
-              ),
-              NavigationRailDestination(
-                icon: Icon(Icons.science_outlined),
-                selectedIcon: Icon(Icons.science),
-                label: Text('Simulator'),
-              ),
-              NavigationRailDestination(
-                icon: Icon(Icons.warning_outlined),
-                selectedIcon: Icon(Icons.warning),
-                label: Text('Alerts'),
-              ),
-              NavigationRailDestination(
-                icon: Icon(Icons.assignment_outlined),
-                selectedIcon: Icon(Icons.assignment),
-                label: Text('User Reports'),
-              ),
-              NavigationRailDestination(
-                icon: Icon(Icons.description_outlined),
-                selectedIcon: Icon(Icons.description),
-                label: Text('Policy Briefs'),
-              ),
-            ],
-          ),
-          const VerticalDivider(thickness: 1, width: 1),
-
-          // Main Content
-          Expanded(
-            child: Column(
-              children: [
-                // App Bar
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surface,
-                    border: Border(
-                      bottom: BorderSide(
-                        color: Theme.of(context).dividerColor,
-                      ),
-                    ),
-                  ),
-                  child: Row(
+          Row(
+            children: [
+              // Side Navigation
+              NavigationRail(
+                selectedIndex: _selectedIndex,
+                onDestinationSelected: (index) {
+                  setState(() => _selectedIndex = index);
+                },
+                labelType: NavigationRailLabelType.all,
+                leading: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: Column(
                     children: [
+                      const Icon(Icons.water_drop, color: Color(0xFF0077B6), size: 32),
+                      const SizedBox(height: 8),
                       Text(
-                        _getPageTitle(),
-                        style: Theme.of(context).textTheme.headlineSmall,
-                      ),
-                      const Spacer(),
-                      // State Selector
-                      DropdownButton<String>(
-                        value: _selectedState,
-                        items: _states.map((state) {
-                          return DropdownMenuItem(
-                            value: state,
-                            child: Text(state),
-                          );
-                        }).toList(),
-                        onChanged: (value) {
-                          if (value != null) {
-                            setState(() => _selectedState = value);
-                          }
-                        },
-                      ),
-                      const SizedBox(width: 16),
-                      IconButton(
-                        icon: const Icon(Icons.notifications_outlined),
-                        onPressed: () {},
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.account_circle_outlined),
-                        onPressed: () {},
+                        'SUBTERRA',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: const Color(0xFF0077B6),
+                        ),
                       ),
                     ],
                   ),
                 ),
+                destinations: const [
+                  NavigationRailDestination(
+                    icon: Icon(Icons.map_outlined),
+                    selectedIcon: Icon(Icons.map),
+                    label: Text('Heatmap'),
+                  ),
+                  NavigationRailDestination(
+                    icon: Icon(Icons.science_outlined),
+                    selectedIcon: Icon(Icons.science),
+                    label: Text('Simulator'),
+                  ),
+                  NavigationRailDestination(
+                    icon: Icon(Icons.warning_outlined),
+                    selectedIcon: Icon(Icons.warning),
+                    label: Text('Alerts'),
+                  ),
+                  NavigationRailDestination(
+                    icon: Icon(Icons.assignment_outlined),
+                    selectedIcon: Icon(Icons.assignment),
+                    label: Text('User Reports'),
+                  ),
+                  NavigationRailDestination(
+                    icon: Icon(Icons.description_outlined),
+                    selectedIcon: Icon(Icons.description),
+                    label: Text('Policy Briefs'),
+                  ),
+                ],
+              ),
+              const VerticalDivider(thickness: 1, width: 1),
 
-                // Page Content
-                Expanded(
-                  child: _buildPageContent(),
+              // Main Content
+              Expanded(
+                child: Column(
+                  children: [
+                    // App Bar
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.surface,
+                        border: Border(
+                          bottom: BorderSide(
+                            color: Theme.of(context).dividerColor,
+                          ),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Text(
+                            _getPageTitle(),
+                            style: Theme.of(context).textTheme.headlineSmall,
+                          ),
+                          const Spacer(),
+                          // State Selector
+                          DropdownButton<String>(
+                            value: _selectedState,
+                            items: _states.map((state) {
+                              return DropdownMenuItem(
+                                value: state,
+                                child: Text(state),
+                              );
+                            }).toList(),
+                            onChanged: (value) {
+                              if (value != null) {
+                                setState(() => _selectedState = value);
+                              }
+                            },
+                          ),
+                          const SizedBox(width: 16),
+                          IconButton(
+                            icon: const Icon(Icons.notifications_outlined),
+                            onPressed: () {},
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.account_circle_outlined),
+                            onPressed: () {},
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // Page Content
+                    Expanded(
+                      child: _buildPageContent(),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
+          // Chat Overlay
+          if (_isChatOpen)
+            Positioned(
+              right: 16,
+              bottom: 80,
+              width: 400,
+              height: 500,
+              child: PolicyChatWidget(
+                regionCode: _selectedState,
+                expertService: _expertService,
+              ),
+            ),
         ],
       ),
     );

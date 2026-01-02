@@ -222,6 +222,26 @@ class ExpertService {
     return List<Map<String, dynamic>>.from(result['bulkAlerts'] ?? []);
   }
 
+  /// Send chat message to Policy Agent
+  Future<Map<String, dynamic>> sendChatMessage(String message, String context) async {
+    final mutation = '''
+      mutation PolicyAgentChat(\$message: String!, \$context: String) {
+        policyAgentChat(message: \$message, context: \$context) {
+          response
+          toolsCalled
+          error
+        }
+      }
+    ''';
+
+    final result = await _graphqlQuery(mutation, {
+      'message': message,
+      'context': context,
+    });
+    
+    return result['policyAgentChat'] ?? {'response': 'No response', 'toolsCalled': [], 'error': true};
+  }
+
   /// Generate policy brief PDF (returns base64)
   Future<String> generatePolicyBrief(String regionCode) async {
     final mutation = '''

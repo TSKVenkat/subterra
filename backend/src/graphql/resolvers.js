@@ -245,6 +245,21 @@ export const resolvers = {
         }
     },
 
+    policyAgentChat: async ({ message, context }) => {
+        try {
+            const parsedContext = context ? JSON.parse(context) : {};
+            const result = await geminiService.chatWithPolicyAgent(message, parsedContext);
+            return result;
+        } catch (error) {
+            logger.error('Policy agent chat error:', error);
+            return {
+                response: `Error: ${error.message}`,
+                toolsCalled: [],
+                error: true
+            };
+        }
+    },
+
     // ============ RESEARCHER MUTATIONS ============
 
     generateAPIKey: async ({ userId }) => {

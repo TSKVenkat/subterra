@@ -352,6 +352,13 @@ export const schema = buildSchema(`
     deviation: Float!
   }
 
+  # Chat Response for Policy Agent
+  type ChatResponse {
+    response: String!
+    toolsCalled: [String!]!
+    error: Boolean!
+  }
+
   # API Key
   type APIKey {
     key: String!
@@ -442,6 +449,7 @@ export const schema = buildSchema(`
     updateBulkAlertStatus(alertId: ID!, status: String!): Boolean!
     acknowledgeStationAlert(stationAlertId: ID!, userId: ID!): Boolean!
     generatePolicyBrief(regionCode: String!): String!
+    policyAgentChat(message: String!, context: String): ChatResponse!
 
     # Researcher Mutations
     generateAPIKey(userId: ID!): APIKey!

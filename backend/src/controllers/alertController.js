@@ -388,12 +388,14 @@ export class AlertController {
             query = query.where('regionCode', '==', regionCode);
         }
 
-        const snapshot = await query.orderBy('createdAt', 'desc').limit(50).get();
+        const snapshot = await query.limit(50).get();
 
         return snapshot.docs.map(d => ({
             id: d.id,
             ...d.data()
-        }));
+        })).sort((a, b) => {
+            return new Date(b.createdAt) - new Date(a.createdAt);
+        });
     }
 
     /**
