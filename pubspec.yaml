@@ -33,6 +33,10 @@ dependencies:
   # HTTP & GraphQL
   graphql_flutter: ^5.1.2
   dio: ^5.4.0
+  http: ^1.1.0
+
+  # Config
+  flutter_dotenv: ^5.1.0
 
   # Charts
   fl_chart: ^1.1.1
@@ -48,6 +52,7 @@ dependencies:
   shimmer: ^3.0.0
   google_fonts: ^6.1.0
   flutter_svg: ^2.0.9
+  flutter_markdown: ^0.7.1
 
   # Localization
   flutter_localizations:
@@ -75,6 +80,7 @@ flutter:
     - assets/images/
     - assets/icons/
     - assets/data/
+    - .env
 
   # fonts:
   #   - family: Outfit

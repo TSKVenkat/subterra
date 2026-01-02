@@ -1,17 +1,29 @@
 import { WaterController } from '../controllers/waterController.js';
 import { AlertController } from '../controllers/alertController.js';
 import { ReportController } from '../controllers/reportController.js';
+import { PolicyController } from '../controllers/policyController.js';
+import { ResearchController } from '../controllers/researchController.js';
+import { ScenarioController } from '../controllers/scenarioController.js';
 import { WRISService } from '../services/wrisService.js';
 import { NASAService } from '../services/nasaService.js';
 import { GeminiService } from '../services/geminiService.js';
+import { AnalyticsService } from '../services/analyticsService.js';
+import { AuthService } from '../services/authService.js';
+import { PolicyBriefService } from '../services/policyBriefService.js';
 import { logger } from '../utils/logger.js';
 
 const waterController = new WaterController();
 const alertController = new AlertController();
 const reportController = new ReportController();
+const policyController = new PolicyController();
+const researchController = new ResearchController();
+const scenarioController = new ScenarioController();
 const wrisService = new WRISService();
 const nasaService = new NASAService();
 const geminiService = new GeminiService();
+const analyticsService = new AnalyticsService();
+const authService = new AuthService();
+const policyBriefService = new PolicyBriefService();
 
 export const resolvers = {
     // ============ QUERIES ============
@@ -20,11 +32,9 @@ export const resolvers = {
     stations: async ({ state, district, limit }) => {
         try {
             const result = await waterController.getStations({ state, district, limit });
-            // Always return an array, never null
             return result || [];
         } catch (error) {
             logger.error('Error fetching stations:', error);
-            // Return empty array on error rather than throwing for better UX
             return [];
         }
     },
@@ -62,6 +72,28 @@ export const resolvers = {
         }
     },
 
+    seasonalReport: async ({ stateCode, language = 'en' }) => {
+        try {
+            const data = await waterController.getStateData(stateCode);
+            return await geminiService.generateSeasonalReport(stateCode, data, language);
+        } catch (error) {
+            logger.error('Error generating seasonal report:', error);
+            throw error;
+        }
+    },
+
+    policyRecommendations: async ({ stateCode, language = 'en' }) => {
+        try {
+            // For policy, we might want multi-state data if stateCode is 'NATIONAL'
+            // But for now, let's stick to single state or aggregate
+            const data = await waterController.getStateData(stateCode);
+            return await geminiService.generatePolicyRecommendations(data, language);
+        } catch (error) {
+            logger.error('Error generating policy recommendations:', error);
+            throw error;
+        }
+    },
+
     // Alerts
     alerts: async ({ userId }) => {
         return await alertController.getAlerts(userId);
@@ -89,6 +121,66 @@ export const resolvers = {
     // Stats
     stateStats: async ({ stateCode }) => {
         return await waterController.getStateStats(stateCode);
+    },
+
+    // ============ POLICY MAKER QUERIES ============
+
+    regionStats: async ({ level, code }) => {
+        return await policyController.getRegionStats(level, code);
+    },
+
+    heatmapData: async ({ stateCode }) => {
+        return await policyController.getHeatmapData(stateCode);
+    },
+
+    districtComparison: async ({ stateCode }) => {
+        return await policyController.getDistrictComparison(stateCode);
+    },
+
+    bulkAlerts: async ({ regionCode, status = 'ACTIVE' }) => {
+        return await alertController.getBulkAlerts(regionCode, status);
+    },
+
+    bulkAlertTracking: async ({ alertId }) => {
+        return await alertController.getBulkAlertTracking(alertId);
+    },
+
+    // ============ RESEARCHER QUERIES ============
+
+    // ============ RESEARCHER QUERIES ============
+
+    dataset: async ({ states, districts, dateFrom, dateTo, limit }) => {
+        const data = await researchController.getDataset({ states, districts, dateFrom, dateTo, limit });
+
+        // Handle null/undefined/empty data
+        if (!data || !Array.isArray(data) || data.length === 0) {
+            return [];
+        }
+
+        // Map to WaterReading type
+        return data.map(r => ({
+            id: r.id || `${r.stationCode}_${Date.now()}`,
+            stationCode: r.stationCode || '',
+            stationName: r.stationName || '',
+            level: r.level || 0,
+            unit: r.unit || 'm',
+            timestamp: r.timestamp instanceof Date ? r.timestamp.toISOString() : String(r.timestamp || ''),
+            source: r.source || 'GROUNDWATER'
+        }));
+    },
+
+    dataStats: async ({ states, dateFrom, dateTo }) => {
+        return await researchController.getDataStats({ states, dateFrom, dateTo });
+    },
+
+    correlations: async ({ state }) => {
+        const data = await researchController.getDataset({ states: state ? [state] : [], limit: 10000 });
+        return analyticsService.calculateCorrelations(data);
+    },
+
+    anomalies: async ({ state, threshold = 2.5 }) => {
+        const data = await researchController.getDataset({ states: state ? [state] : [], limit: 10000 });
+        return analyticsService.detectAnomalies(data, threshold);
     },
 
     // ============ MUTATIONS ============
@@ -124,7 +216,7 @@ export const resolvers = {
         return await alertController.unsubscribeFromSMS(phoneNumber);
     },
 
-    // Readings by source (groundwater, reservoir, river)
+    // Readings by source
     readingsBySource: async ({ state, district, source, days = 30 }) => {
         try {
             const readings = await wrisService.fetchReadings(source, state, district, days);
@@ -143,7 +235,7 @@ export const resolvers = {
         }
     },
 
-    // Data sync - stores to Firestore
+    // Data sync
     syncWRISData: async ({ state, district, source = 'groundwater', days = 30 }) => {
         const result = await wrisService.fetchAndStoreToFirestore(source, state, district, days);
         return {
@@ -158,4 +250,90 @@ export const resolvers = {
     syncNASAData: async ({ latitude, longitude, days = 30 }) => {
         return await nasaService.fetchAndStore(latitude, longitude, days);
     },
+
+    // ============ POLICY MAKER MUTATIONS ============
+
+    runScenario: async ({ input }) => {
+        return await scenarioController.runScenario({
+            regionCode: input.regionCode,
+            interventions: input.interventions,
+            horizonMonths: input.horizonMonths || 12
+        });
+    },
+
+    createBulkAlert: async ({ userId, input }) => {
+        return await alertController.createBulkAlert({
+            regionCode: input.regionCode,
+            level: input.level,
+            title: input.title,
+            message: input.message,
+            createdBy: userId
+        });
+    },
+
+    updateBulkAlertStatus: async ({ alertId, status }) => {
+        return await alertController.updateBulkAlertStatus(alertId, status);
+    },
+
+    acknowledgeStationAlert: async ({ stationAlertId, userId }) => {
+        return await alertController.acknowledgeStationAlert(stationAlertId, userId);
+    },
+
+    generatePolicyBrief: async ({ regionCode }) => {
+        try {
+            const result = await policyBriefService.generateBrief(regionCode);
+            return result.pdf.toString('base64');
+        } catch (error) {
+            logger.error('Error generating policy brief:', error);
+            throw error;
+        }
+    },
+
+    policyAgentChat: async ({ message, context }) => {
+        try {
+            const parsedContext = context ? JSON.parse(context) : {};
+            const result = await geminiService.chatWithPolicyAgent(message, parsedContext);
+            return result;
+        } catch (error) {
+            logger.error('Policy agent chat error:', error);
+            return {
+                response: `Error: ${error.message}`,
+                toolsCalled: [],
+                error: true
+            };
+        }
+    },
+
+    // ============ RESEARCHER MUTATIONS ============
+
+    generateAPIKey: async ({ userId }) => {
+        const key = await authService.generateApiKey(userId);
+        return {
+            key,
+            userId,
+            role: 'RESEARCHER',
+            dailyLimit: 1000,
+            createdAt: new Date().toISOString()
+        };
+    },
+
+    revokeAPIKey: async ({ apiKey, userId }) => {
+        return await authService.revokeApiKey(apiKey, userId);
+    },
+
+    researchAgentChat: async ({ message, context }) => {
+        try {
+            const parsedContext = context ? JSON.parse(context) : {};
+            const result = await geminiService.chatWithResearchAgent(message, parsedContext);
+            return result;
+        } catch (error) {
+            logger.error('Research agent chat error:', error);
+            return {
+                response: `Error: ${error.message}`,
+                toolsCalled: [],
+                error: true
+            };
+        }
+    },
 };
+

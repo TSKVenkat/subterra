@@ -20,7 +20,10 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
     final theme = Theme.of(context);
     final selectedState = ref.watch(selectedStateProvider);
     final stationsAsync = ref.watch(stationsProvider(StationsQuery(state: selectedState.isEmpty ? null : selectedState)));
-    final insightAsync = ref.watch(insightProvider(InsightQuery(selectedState.isEmpty ? 'ALL' : selectedState)));
+    final insightAsync = ref.watch(insightProvider(InsightQuery(
+      selectedState.isEmpty ? 'ALL' : selectedState,
+      type: selectedInsightType,
+    )));
     
     return Scaffold(
       appBar: AppBar(
@@ -151,7 +154,10 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
       child: ElevatedButton.icon(
         onPressed: () {
           // Refresh the insight
-          ref.invalidate(insightProvider(InsightQuery(selectedState.isEmpty ? 'ALL' : selectedState)));
+          ref.invalidate(insightProvider(InsightQuery(
+            selectedState.isEmpty ? 'ALL' : selectedState,
+            type: selectedInsightType,
+          )));
         },
         icon: const Icon(Icons.auto_awesome),
         label: const Text('Generate Insight'),

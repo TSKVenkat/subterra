@@ -66,16 +66,21 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
           }
         }
 
-        // Save user profile to Firestore
-        await authService.saveUserProfile(
-          uid: user.uid,
-          email: user.email,
-          phone: user.phoneNumber,
-          displayName: user.displayName,
-          photoUrl: user.photoURL,
-          role: _selectedRole!.name,
-          authProvider: authProvider,
-        );
+        // Save user profile to Firestore with timeout
+        try {
+          await authService.saveUserProfile(
+            uid: user.uid,
+            email: user.email,
+            phone: user.phoneNumber,
+            displayName: user.displayName,
+            photoUrl: user.photoURL,
+            role: _selectedRole!.name,
+            authProvider: authProvider,
+          ).timeout(const Duration(seconds: 5));
+        } catch (e) {
+          debugPrint('Firestore save failed or timed out: $e');
+          // Continue anyway - we'll save locally
+        }
       }
 
       // Save role and onboarding state to Hive (local)
@@ -230,13 +235,19 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
                       borderRadius: BorderRadius.circular(16),
                     ),
                   ),
-                  child: const Text(
-                    'Continue',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+                  child: _isSaving 
+                    ? const SizedBox(
+                        height: 24,
+                        width: 24,
+                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                      )
+                    : const Text(
+                        'Continue',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                 ),
               ),
               const SizedBox(height: 16),

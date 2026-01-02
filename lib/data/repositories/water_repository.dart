@@ -265,6 +265,72 @@ class WaterRepository {
     }
   }
 
+  /// Get seasonal report
+  Future<AIInsight> getSeasonalReport(String stateCode, {String language = 'en'}) async {
+    final cacheKey = 'seasonal_${stateCode}_$language';
+    
+    try {
+      final result = await _client.query(
+        QueryOptions(
+          document: gql(GraphQLQueries.getSeasonalReport),
+          variables: {
+            'stateCode': stateCode,
+            'language': language,
+          },
+          fetchPolicy: FetchPolicy.networkOnly,
+        ),
+      );
+
+      if (result.hasException) {
+        throw result.exception!;
+      }
+
+      final insight = AIInsight.fromJson(result.data?['seasonalReport']);
+      await _cacheBox.put(cacheKey, result.data?['seasonalReport']);
+      
+      return insight;
+    } catch (e) {
+      final cached = _cacheBox.get(cacheKey);
+      if (cached != null) {
+        return AIInsight.fromJson(Map<String, dynamic>.from(cached));
+      }
+      rethrow;
+    }
+  }
+
+  /// Get policy recommendations
+  Future<AIInsight> getPolicyRecommendations(String stateCode, {String language = 'en'}) async {
+    final cacheKey = 'policy_${stateCode}_$language';
+    
+    try {
+      final result = await _client.query(
+        QueryOptions(
+          document: gql(GraphQLQueries.getPolicyRecommendations),
+          variables: {
+            'stateCode': stateCode,
+            'language': language,
+          },
+          fetchPolicy: FetchPolicy.networkOnly,
+        ),
+      );
+
+      if (result.hasException) {
+        throw result.exception!;
+      }
+
+      final insight = AIInsight.fromJson(result.data?['policyRecommendations']);
+      await _cacheBox.put(cacheKey, result.data?['policyRecommendations']);
+      
+      return insight;
+    } catch (e) {
+      final cached = _cacheBox.get(cacheKey);
+      if (cached != null) {
+        return AIInsight.fromJson(Map<String, dynamic>.from(cached));
+      }
+      rethrow;
+    }
+  }
+
   /// Get state statistics
   Future<StateStats> getStateStats(String stateCode) async {
     final cacheKey = 'stats_$stateCode';

@@ -35,9 +35,9 @@ export class CronManager {
     }
 
     async initializeJobs() {
-        // Data sync every 6 hours
+        // Data sync every 2 hours
         this.jobs.push(
-            cron.schedule('0 */6 * * *', async () => {
+            cron.schedule('0 */2 * * *', async () => {
                 logger.info('🔄 Starting scheduled data sync...');
                 await this.syncWRISData();
             }, {

@@ -2,10 +2,14 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../../core/theme/app_themes.dart';
 import '../../core/constants/app_constants.dart';
 import '../../data/providers/role_provider.dart';
 import '../../data/providers/water_providers.dart';
+import '../../data/services/auth_service.dart';
+import '../onboarding/splash_screen.dart';
+import '../expert/expert_router.dart';
 import 'help_support_screen.dart';
 import 'privacy_policy_screen.dart';
 
@@ -128,6 +132,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       
                       const SizedBox(height: 24),
                       
+                      // Expert Mode Section - Only for officers and admins
+                      if (ref.watch(userRoleProvider) == UserRole.officer || 
+                          ref.watch(userRoleProvider) == UserRole.admin) ...[
+                        _buildSectionHeader(theme, 'EXPERT MODE'),
+                        _buildExpertModeCard(theme),
+                        const SizedBox(height: 24),
+                      ],
+                      
                       _buildSectionHeader(theme, 'DATA & STORAGE'),
                       _buildSettingsGroup([
                         _buildActionTile(
@@ -201,6 +213,26 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Widget _buildUserInfo(ThemeData theme) {
     final role = ref.watch(userRoleProvider);
+    final user = FirebaseAuth.instance.currentUser;
+    final userProfile = ref.watch(userProfileProvider);
+    
+    // Get display name from profile, auth user, or default
+    final displayName = userProfile.when(
+      data: (profile) => profile?.displayName ?? user?.displayName ?? user?.email?.split('@').first ?? 'Guest User',
+      loading: () => user?.displayName ?? 'Loading...',
+      error: (_, __) => user?.displayName ?? 'Guest User',
+    );
+    
+    // Get initials
+    final initials = displayName.isNotEmpty 
+        ? displayName.split(' ').map((w) => w.isNotEmpty ? w[0].toUpperCase() : '').take(2).join()
+        : 'GU';
+    
+    // Get photo URL
+    final photoUrl = user?.photoURL;
+    
+    // Get email or phone
+    final subtitle = user?.email ?? user?.phoneNumber ?? (user?.isAnonymous == true ? 'Anonymous User' : '');
     
     return Column(
       children: [
@@ -220,13 +252,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             CircleAvatar(
               radius: 42,
               backgroundColor: Colors.white,
-              child: Text(
-                'GU',
-                style: theme.textTheme.headlineMedium?.copyWith(
-                  color: AppColors.primary,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+              backgroundImage: photoUrl != null ? NetworkImage(photoUrl) : null,
+              child: photoUrl == null
+                  ? Text(
+                      initials,
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        color: AppColors.primary,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    )
+                  : null,
             ),
             Positioned(
               bottom: 0,
@@ -243,14 +278,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ],
         ),
         const SizedBox(height: 16),
-        const Text(
-          'Guest User',
-          style: TextStyle(
+        Text(
+          displayName,
+          style: const TextStyle(
             fontSize: 24,
             fontWeight: FontWeight.bold,
             color: Colors.white,
           ),
         ),
+        if (subtitle.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            style: TextStyle(
+              fontSize: 14,
+              color: Colors.white.withOpacity(0.8),
+            ),
+          ),
+        ],
         const SizedBox(height: 8),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -291,6 +336,82 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           color: AppColors.textSecondary,
           fontWeight: FontWeight.bold,
           letterSpacing: 1.2,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildExpertModeCard(ThemeData theme) {
+    final role = ref.watch(userRoleProvider);
+    final isAdmin = role == UserRole.admin;
+    
+    return GestureDetector(
+      onTap: () {
+        Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const ExpertRouter()),
+        );
+      },
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: isAdmin
+                ? [const Color(0xFF1A237E), const Color(0xFF0D47A1)]
+                : [const Color(0xFF6A1B9A), const Color(0xFF8E24AA)],
+          ),
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: (isAdmin ? const Color(0xFF1A237E) : const Color(0xFF6A1B9A)).withOpacity(0.3),
+              blurRadius: 12,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.2),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                isAdmin ? Icons.policy : Icons.science,
+                color: Colors.white,
+                size: 28,
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isAdmin ? 'Policy Dashboard' : 'Research Portal',
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    isAdmin
+                        ? 'Risk heatmaps, scenario analysis & bulk alerts'
+                        : 'Data exports, correlations & API access',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: Colors.white.withOpacity(0.9),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.arrow_forward_ios, color: Colors.white, size: 20),
+          ],
         ),
       ),
     );
@@ -564,19 +685,43 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  void _showCacheDetails() {
+  Future<int> _getCacheSize() async {
+    int totalBytes = 0;
+    try {
+      final cacheBox = Hive.box(AppConstants.cacheBoxName);
+      // Estimate: assume average 1KB per entry
+      totalBytes = cacheBox.length * 1024;
+    } catch (_) {}
+    return totalBytes;
+  }
+
+  String _formatBytes(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  void _showCacheDetails() async {
+    final cacheBox = Hive.box(AppConstants.cacheBoxName);
+    final settingsBox = Hive.box(AppConstants.settingsBoxName);
+    
+    final cacheEntries = cacheBox.length;
+    final settingsEntries = settingsBox.length;
+    final estimatedSize = await _getCacheSize();
+    
+    if (!mounted) return;
+    
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Cached Data'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
-          children: const [
-            _CacheItem(label: 'DWLR Stations', size: '45 MB'),
-            _CacheItem(label: 'Water Readings', size: '62 MB'),
-            _CacheItem(label: 'Map Tiles', size: '15 MB'),
-            Divider(),
-            _CacheItem(label: 'Total', size: '127 MB', bold: true),
+          children: [
+            _CacheItem(label: 'Cache Entries', size: '$cacheEntries items'),
+            _CacheItem(label: 'Settings', size: '$settingsEntries items'),
+            const Divider(),
+            _CacheItem(label: 'Estimated Total', size: _formatBytes(estimatedSize), bold: true),
           ],
         ),
         actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
@@ -584,10 +729,25 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  void _syncData() {
+  void _syncData() async {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Syncing data...'), duration: Duration(seconds: 2)),
+      const SnackBar(content: Text('Syncing data...'), duration: Duration(seconds: 1)),
     );
+    
+    // Invalidate all providers to refetch
+    ref.invalidate(currentUserAlertsProvider);
+    ref.invalidate(currentUserReportsProvider);
+    ref.invalidate(userProfileProvider);
+    
+    // Save last sync time
+    final settingsBox = Hive.box(AppConstants.settingsBoxName);
+    await settingsBox.put('last_sync', DateTime.now().toIso8601String());
+    
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('✅ Sync complete'), duration: Duration(seconds: 2)),
+      );
+    }
   }
 
   void _confirmClearCache() {
@@ -595,13 +755,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Clear Cache?'),
-        content: const Text('This will remove all downloaded data.'),
+        content: const Text('This will remove all downloaded data. Your preferences will be kept.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           TextButton(
-            onPressed: () {
+            onPressed: () async {
               Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Cache cleared')));
+              await _clearCache();
             },
             style: TextButton.styleFrom(foregroundColor: AppColors.critical),
             child: const Text('Clear'),
@@ -611,21 +771,78 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
+  Future<void> _clearCache() async {
+    try {
+      final cacheBox = Hive.box(AppConstants.cacheBoxName);
+      await cacheBox.clear();
+      
+      // Invalidate all data providers
+      ref.invalidate(currentUserAlertsProvider);
+      ref.invalidate(currentUserReportsProvider);
+      
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('✅ Cache cleared successfully')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to clear cache: $e')),
+        );
+      }
+    }
+  }
+
   void _showLogoutDialog() {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Log Out?'),
-        content: const Text('Your preferences will be saved.'),
+        content: const Text('Your preferences will be saved. You will need to sign in again.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () async {
+              Navigator.pop(context);
+              await _performLogout();
+            },
+            style: TextButton.styleFrom(foregroundColor: AppColors.critical),
             child: const Text('Log Out'),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _performLogout() async {
+    try {
+      // Set flag so splash screen knows to show auth
+      final settingsBox = Hive.box(AppConstants.settingsBoxName);
+      await settingsBox.put('did_logout', true);
+      
+      // Sign out from Firebase
+      final authService = ref.read(authServiceProvider);
+      await authService.signOut();
+      
+      // Clear cached data but keep settings
+      final cacheBox = Hive.box(AppConstants.cacheBoxName);
+      await cacheBox.clear();
+      
+      if (mounted) {
+        // Navigate to splash screen and clear navigation stack
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const SplashScreen()),
+          (route) => false,
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Logout failed: $e')),
+        );
+      }
+    }
   }
 }
 

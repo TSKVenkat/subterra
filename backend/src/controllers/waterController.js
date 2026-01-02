@@ -14,7 +14,7 @@ export class WaterController {
      * Get stations with optional filters
      */
     async getStations({ state, district, limit = 100 }) {
-        const cacheKey = `stations:${state || 'all'}:${district || 'all'}:${limit}`;
+        const cacheKey = `stations_v2:${state || 'all'}:${district || 'all'}:${limit}`;
         logger.debug(`getStations called: state=${state}, district=${district}, limit=${limit}`);
 
         const cached = await cacheGet(cacheKey);
@@ -48,8 +48,19 @@ export class WaterController {
 
         const stations = snapshot.docs.map(doc => {
             const data = doc.data();
+
+            let lastUpdated = data.lastUpdated;
+            if (lastUpdated && typeof lastUpdated.toDate === 'function') {
+                lastUpdated = lastUpdated.toDate().toISOString();
+            } else if (lastUpdated && lastUpdated._seconds) {
+                lastUpdated = new Date(lastUpdated._seconds * 1000).toISOString();
+            } else if (!lastUpdated) {
+                lastUpdated = new Date().toISOString();
+            }
+
             // Ensure all required fields exist for GraphQL schema
             return {
+                ...data,
                 id: doc.id,
                 code: data.code || doc.id,
                 name: data.name || 'Unknown Station',
@@ -63,9 +74,8 @@ export class WaterController {
                 wellDepth: data.wellDepth || data.depth_of_w || null,
                 aquiferType: data.aquiferType || data.aquifer || null,
                 currentLevel: data.currentLevel || null,
-                lastUpdated: data.lastUpdated || new Date().toISOString(),
-                source: 'DWLR',
-                ...data
+                lastUpdated: lastUpdated,
+                source: 'DWLR'
             };
         });
 
@@ -122,15 +132,28 @@ export class WaterController {
         const readings = await wrisService.getReadingsWithFallback(stationCode, days);
 
         // Format for GraphQL response
-        const formatted = readings.map(r => ({
-            id: r.id || `${r.stationCode || r.stationName}_${new Date(r.timestamp).getTime()}`,
-            stationCode: stationCode,
-            stationName: r.stationName,
-            level: r.level || r.dataValue,
-            unit: r.unit || 'm',
-            timestamp: r.timestamp,
-            source: r.source || 'GROUNDWATER'
-        }));
+        // Format for GraphQL response
+        const formatted = readings.map(r => {
+            let timestamp = r.timestamp;
+            if (timestamp && typeof timestamp.toDate === 'function') {
+                timestamp = timestamp.toDate().toISOString();
+            } else if (timestamp && timestamp._seconds) {
+                timestamp = new Date(timestamp._seconds * 1000).toISOString();
+            } else {
+                // Handle case where it might be a string or Date object already
+                timestamp = new Date(timestamp || Date.now()).toISOString();
+            }
+
+            return {
+                id: r.id || `${r.stationCode || r.stationName}_${new Date(timestamp).getTime()}`,
+                stationCode: stationCode,
+                stationName: r.stationName,
+                level: r.level || r.dataValue,
+                unit: r.unit || 'm',
+                timestamp: timestamp,
+                source: r.source || 'GROUNDWATER'
+            };
+        });
 
         logger.info(`Returning ${formatted.length} readings for ${stationCode}`);
 
@@ -143,19 +166,90 @@ export class WaterController {
     }
 
     /**
-     * Get latest readings for state/district
+     * Get latest readings for state/district - FROM FIRESTORE with WRIS fallback
      */
     async getLatestReadings(state, district) {
-        const data = await wrisService.fetchReadings('groundwater', state, district || '', 7);
-        return data.map(r => ({
-            id: r.stationCode,
-            stationCode: r.stationCode,
-            stationName: r.stationName,
-            level: r.level,
-            unit: r.unit || 'm',
-            timestamp: r.timestamp,
-            source: 'GROUNDWATER'
-        }));
+        const cacheKey = `latest:${state}:${district || 'all'}`;
+
+        const cached = await cacheGet(cacheKey);
+        if (cached) return cached;
+
+        let readings = [];
+
+        const db = getFirestore();
+        if (db) {
+            try {
+                let query = db.collection('readings')
+                    .where('state', '==', state)
+                    .orderBy('timestamp', 'desc')
+                    .limit(100);
+
+                if (district) {
+                    query = db.collection('readings')
+                        .where('state', '==', state)
+                        .where('district', '==', district)
+                        .orderBy('timestamp', 'desc')
+                        .limit(100);
+                }
+
+                const snapshot = await query.get();
+                readings = snapshot.docs.map(doc => {
+                    const data = doc.data();
+
+                    let timestamp = data.timestamp;
+                    if (timestamp && typeof timestamp.toDate === 'function') {
+                        timestamp = timestamp.toDate().toISOString();
+                    } else if (timestamp && timestamp._seconds) {
+                        timestamp = new Date(timestamp._seconds * 1000).toISOString();
+                    } else {
+                        timestamp = new Date(timestamp || Date.now()).toISOString();
+                    }
+
+                    return {
+                        id: doc.id,
+                        stationCode: data.stationCode,
+                        stationName: data.stationName,
+                        level: data.level,
+                        unit: data.unit || 'm',
+                        timestamp: timestamp,
+                        source: data.source || 'GROUNDWATER',
+                        latitude: data.latitude,
+                        longitude: data.longitude
+                    };
+                });
+            } catch (error) {
+                logger.error('Firestore query error:', error.message);
+            }
+        }
+
+        // Fallback: Fetch from WRIS API if Firestore has no data
+        if (readings.length === 0) {
+            logger.info(`No Firestore readings for ${state}/${district || 'all'}, fetching from WRIS...`);
+            try {
+                const wrisReadings = await wrisService.fetchReadings('groundwater', state, district || '', 7);
+                readings = wrisReadings.map(r => ({
+                    id: `${r.stationCode || r.stationName}_${new Date(r.timestamp).getTime()}`,
+                    stationCode: r.stationCode || r.stationName,
+                    stationName: r.stationName,
+                    level: r.level || r.dataValue,
+                    unit: 'm',
+                    timestamp: r.timestamp,
+                    source: 'GROUNDWATER',
+                    latitude: r.latitude,
+                    longitude: r.longitude
+                }));
+                logger.info(`Fetched ${readings.length} readings from WRIS for ${state}/${district || 'all'}`);
+            } catch (error) {
+                logger.error('WRIS fallback failed:', error.message);
+            }
+        }
+
+        if (readings.length > 0) {
+            await cacheSet(cacheKey, readings, 900); // 15 min cache
+        }
+
+        logger.info(`getLatestReadings: ${readings.length} readings for ${state}/${district || 'all'}`);
+        return readings;
     }
 
     /**

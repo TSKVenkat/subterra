@@ -286,4 +286,193 @@ export class AlertController {
 
         logger.info(`Alert ${alertId} triggered for user ${alert.userId}`);
     }
+
+    /**
+     * Create bulk crisis alert for a region (Policy Maker feature)
+     */
+    async createBulkAlert({ regionCode, level, title, message, createdBy }) {
+        const db = getFirestore();
+        if (!db) throw new Error('Firestore not available');
+
+        const snapshot = await db.collection('stations')
+            .where('district', '==', regionCode)
+            .get();
+
+        const stations = snapshot.docs.map(d => d.id);
+
+        if (stations.length === 0) {
+            throw new Error(`No stations found in region ${regionCode}`);
+        }
+
+        const alertId = `bulk_${Date.now()}`;
+        const alertData = {
+            id: alertId,
+            type: 'BULK_CRISIS',
+            level,
+            title,
+            message,
+            regionCode,
+            stationCount: stations.length,
+            createdAt: new Date().toISOString(),
+            createdBy: createdBy || 'POLICY_ADMIN',
+            status: 'ACTIVE',
+            acknowledgements: 0
+        };
+
+        const batch = db.batch();
+
+        batch.set(db.collection('bulk_alerts').doc(alertId), alertData);
+
+        for (const stationId of stations) {
+            const stationAlertRef = db.collection('station_alerts').doc();
+            batch.set(stationAlertRef, {
+                ...alertData,
+                stationId,
+                parentAlertId: alertId,
+                acknowledged: false,
+                acknowledgedAt: null
+            });
+        }
+
+        await batch.commit();
+
+        await this.sendBulkNotifications(stations, alertData);
+
+        logger.info(`Bulk alert ${alertId} created for ${stations.length} stations in ${regionCode}`);
+        return alertData;
+    }
+
+    /**
+     * Get bulk alert tracking data
+     */
+    async getBulkAlertTracking(alertId) {
+        const db = getFirestore();
+        if (!db) return null;
+
+        const [alertDoc, stationAlertsSnapshot] = await Promise.all([
+            db.collection('bulk_alerts').doc(alertId).get(),
+            db.collection('station_alerts').where('parentAlertId', '==', alertId).get()
+        ]);
+
+        if (!alertDoc.exists) return null;
+
+        const stationAlerts = stationAlertsSnapshot.docs.map(d => ({
+            id: d.id,
+            ...d.data()
+        }));
+
+        const acknowledged = stationAlerts.filter(a => a.acknowledged).length;
+
+        return {
+            alert: alertDoc.data(),
+            tracking: {
+                total: stationAlerts.length,
+                acknowledged,
+                pending: stationAlerts.length - acknowledged,
+                percentComplete: Math.round((acknowledged / stationAlerts.length) * 100)
+            },
+            stationDetails: stationAlerts
+        };
+    }
+
+    /**
+     * Get all bulk alerts for a region
+     */
+    async getBulkAlerts(regionCode = null, status = 'ACTIVE') {
+        const db = getFirestore();
+        if (!db) return [];
+
+        let query = db.collection('bulk_alerts').where('status', '==', status);
+
+        if (regionCode) {
+            query = query.where('regionCode', '==', regionCode);
+        }
+
+        const snapshot = await query.limit(50).get();
+
+        return snapshot.docs.map(d => ({
+            id: d.id,
+            ...d.data()
+        })).sort((a, b) => {
+            return new Date(b.createdAt) - new Date(a.createdAt);
+        });
+    }
+
+    /**
+     * Acknowledge a station alert
+     */
+    async acknowledgeStationAlert(stationAlertId, userId) {
+        const db = getFirestore();
+        if (!db) return false;
+
+        const alertDoc = await db.collection('station_alerts').doc(stationAlertId).get();
+        if (!alertDoc.exists) return false;
+
+        await db.collection('station_alerts').doc(stationAlertId).update({
+            acknowledged: true,
+            acknowledgedAt: new Date().toISOString(),
+            acknowledgedBy: userId
+        });
+
+        const parentId = alertDoc.data().parentAlertId;
+        await db.collection('bulk_alerts').doc(parentId).update({
+            acknowledgements: admin.firestore.FieldValue.increment(1)
+        });
+
+        return true;
+    }
+
+    /**
+     * Update bulk alert status
+     */
+    async updateBulkAlertStatus(alertId, status) {
+        const db = getFirestore();
+        if (!db) return false;
+
+        await db.collection('bulk_alerts').doc(alertId).update({
+            status,
+            updatedAt: new Date().toISOString()
+        });
+
+        return true;
+    }
+
+    /**
+     * Send notifications to all stations in bulk alert
+     */
+    async sendBulkNotifications(stationIds, alertData) {
+        const db = getFirestore();
+        if (!db) return;
+
+        try {
+            const usersSnapshot = await db.collection('users')
+                .where('favoriteStations', 'array-contains-any', stationIds.slice(0, 10))
+                .get();
+
+            const tokens = [];
+            usersSnapshot.docs.forEach(doc => {
+                const user = doc.data();
+                if (user.fcmTokens) {
+                    tokens.push(...user.fcmTokens);
+                } else if (user.fcmToken) {
+                    tokens.push(user.fcmToken);
+                }
+            });
+
+            if (tokens.length > 0) {
+                await fcmService.sendToMultipleDevices(tokens, {
+                    title: alertData.title,
+                    body: alertData.message,
+                    data: {
+                        type: 'BULK_CRISIS',
+                        alertId: alertData.id,
+                        regionCode: alertData.regionCode
+                    }
+                });
+                logger.info(`Sent bulk notifications to ${tokens.length} devices`);
+            }
+        } catch (error) {
+            logger.error(`Failed to send bulk notifications: ${error.message}`);
+        }
+    }
 }

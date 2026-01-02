@@ -24,8 +24,12 @@ export class WRISService {
         this.axiosInstance = axios.create({
             timeout: 30000,
             headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json'
+                'Accept': 'application/json',
+                'sec-ch-ua-platform': '"Android"',
+                'Referer': 'https://indiawris.gov.in/swagger-ui/index.html',
+                'User-Agent': 'Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Mobile Safari/537.36',
+                'sec-ch-ua': '"Chromium";v="142", "Google Chrome";v="142", "Not_A Brand";v="99"',
+                'sec-ch-ua-mobile': '?1'
             }
         });
     }
@@ -61,23 +65,25 @@ export class WRISService {
 
             logger.info(`Starting fetch for ${source} - ${state}/${district} (${days} days)`);
 
-            while (hasMore && page < MAX_PAGES) {
+            while (hasMore && page <= MAX_PAGES) {
                 const params = new URLSearchParams({
                     stateName: state || '',
                     districtName: district || '',
                     startdate: startDate.toISOString().split('T')[0],
                     enddate: endDate.toISOString().split('T')[0],
                     page: page.toString(),
-                    size: '2000', // Increase to fetch more data per page (telemetry stations fill up 100 quickly)
+                    size: '1000',
                     download: 'false',
                     agencyName: source === 'river' || source === 'reservoir' ? 'CWC' : 'CGWB'
                 });
 
-                const url = `${BASE_URL}/${encodeURIComponent(endpoint)}?${params}`;
+                // Use space encoding properly - endpoint already has spaces
+                const encodedEndpoint = endpoint.replace(/ /g, '%20');
+                const url = `${BASE_URL}/${encodedEndpoint}?${params}`;
 
                 try {
-                    const response = await this.axiosInstance.post(url, '{}', {
-                        headers: { 'Content-Length': '0' },
+                    // Send null body and no Content-Type to match curl
+                    const response = await this.axiosInstance.post(url, null, {
                         timeout: 30000
                     });
 
@@ -287,7 +293,7 @@ export class WRISService {
             return { inserted: 0 };
         }
 
-        const collectionRef = db.collection('water_readings');
+        const collectionRef = db.collection('readings');
         let batch = db.batch();
         let count = 0;
         let batchCount = 0;
@@ -332,6 +338,53 @@ export class WRISService {
             logger.info(`Committed final batch of ${batchCount} readings`);
         }
 
+        // Extract and store unique stations
+        const stationsMap = new Map();
+        for (const reading of readings) {
+            const sanitizedCode = (reading.stationCode || reading.stationName || 'unknown')
+                .replace(/\//g, '_')
+                .replace(/\s+/g, '_')
+                .replace(/[.#$\[\]]/g, '_');
+
+            if (!stationsMap.has(sanitizedCode)) {
+                stationsMap.set(sanitizedCode, {
+                    id: sanitizedCode,
+                    code: sanitizedCode,
+                    name: reading.stationName || sanitizedCode,
+                    state: reading.state || state,
+                    district: reading.district || district,
+                    location: {
+                        latitude: reading.latitude || 0,
+                        longitude: reading.longitude || 0
+                    },
+                    wellType: reading.wellType || null,
+                    wellDepth: reading.wellDepth || null,
+                    aquiferType: reading.aquiferType || null,
+                    currentLevel: reading.level || reading.dataValue,
+                    lastUpdated: new Date(),
+                    source: source.toUpperCase()
+                });
+            }
+        }
+
+        // Store stations
+        const stationsRef = db.collection('stations');
+        let stationsBatch = db.batch();
+        let stationCount = 0;
+
+        for (const [id, station] of stationsMap) {
+            stationsBatch.set(stationsRef.doc(id), station, { merge: true });
+            stationCount++;
+            if (stationCount % 450 === 0) {
+                await stationsBatch.commit();
+                stationsBatch = db.batch();
+            }
+        }
+        if (stationCount % 450 !== 0) {
+            await stationsBatch.commit();
+        }
+        logger.info(`✅ Stored ${stationCount} stations for ${state}/${district}`);
+
         logger.info(`✅ Stored ${count} readings for ${state}/${district} in Firestore`);
         return { inserted: count };
     }
@@ -353,7 +406,7 @@ export class WRISService {
             const sinceDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
             // Query by stationName
-            const snapshot = await db.collection('water_readings')
+            const snapshot = await db.collection('readings')
                 .where('stationName', '==', stationName)
                 .where('timestamp', '>=', sinceDate)
                 .orderBy('timestamp', 'desc')

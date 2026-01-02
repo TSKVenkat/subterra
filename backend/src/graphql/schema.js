@@ -202,6 +202,183 @@ export const schema = buildSchema(`
     USER
     OFFICER
     ADMIN
+    POLICY_MAKER
+    RESEARCHER
+  }
+
+  # Policy Maker - Region Stats
+  type RegionStats {
+    total: Int!
+    critical: Int!
+    overExploited: Int!
+    semiCritical: Int!
+    safe: Int!
+    avgLevel: Float
+    minLevel: Float
+    maxLevel: Float
+    trend: String!
+    riskScore: Float!
+    lastUpdated: String!
+  }
+
+  # Policy Maker - Heatmap Point
+  type HeatmapPoint {
+    lat: Float!
+    lng: Float!
+    intensity: Float!
+    level: Float
+    district: String!
+    stationCode: String!
+  }
+
+  # Policy Maker - District Summary
+  type DistrictSummary {
+    name: String!
+    totalStations: Int!
+    critical: Int!
+    safe: Int!
+    avgLevel: Float
+    riskScore: Float!
+  }
+
+  # Policy Maker - Scenario Result
+  type ScenarioResult {
+    regionCode: String!
+    baseline: [Prediction!]!
+    scenario: [Prediction!]!
+    impact: ScenarioImpact!
+    generatedAt: String!
+  }
+
+  type ScenarioImpact {
+    levelChange: Float!
+    percentImprovement: Float!
+    sustainabilityScore: Int!
+    message: String!
+  }
+
+  input ScenarioInput {
+    regionCode: String!
+    interventions: InterventionsInput!
+    horizonMonths: Int
+  }
+
+  input InterventionsInput {
+    extractionReduction: Float
+    rechargeIncrease: Float
+    cropWaterReduction: Float
+  }
+
+  # Policy Maker - Bulk Alert
+  type BulkAlert {
+    id: ID!
+    type: String!
+    level: String!
+    title: String!
+    message: String!
+    regionCode: String!
+    stationCount: Int!
+    createdAt: String!
+    createdBy: String!
+    status: String!
+    acknowledgements: Int!
+  }
+
+  type BulkAlertTracking {
+    alert: BulkAlert!
+    tracking: TrackingStats!
+    stationDetails: [StationAlert!]!
+  }
+
+  type TrackingStats {
+    total: Int!
+    acknowledged: Int!
+    pending: Int!
+    percentComplete: Int!
+  }
+
+  type StationAlert {
+    id: ID!
+    stationId: String!
+    acknowledged: Boolean!
+    acknowledgedAt: String
+    acknowledgedBy: String
+  }
+
+  input BulkAlertInput {
+    regionCode: String!
+    level: String!
+    title: String!
+    message: String!
+  }
+
+  # Researcher - Data Stats
+  type DataStats {
+    totalRecords: Int!
+    uniqueStations: Int!
+    uniqueStates: Int!
+    dateRange: DateRange
+    levelStats: LevelStats
+    trendData: [TrendPoint!]!
+    districtStats: [DistrictStat!]!
+  }
+
+  type TrendPoint {
+    date: String!
+    level: Float!
+  }
+
+  type DistrictStat {
+    district: String!
+    avgLevel: Float!
+    stationCount: Int!
+  }
+
+  type DateRange {
+    from: String
+    to: String
+  }
+
+  type LevelStats {
+    count: Int!
+    mean: Float
+    min: Float
+    max: Float
+    std: Float
+  }
+
+  # Researcher - Correlations
+  type Correlations {
+    level_rainfall: Float!
+    level_temperature: Float!
+    level_month: Float!
+    rainfall_temperature: Float!
+  }
+
+  # Researcher - Anomaly
+  type Anomaly {
+    stationCode: String!
+    timestamp: String!
+    level: Float!
+    zScore: Float!
+    severity: String!
+    deviation: Float!
+  }
+
+  # Chat Response for Policy Agent
+  type ChatResponse {
+    response: String!
+    toolsCalled: [String!]!
+    error: Boolean!
+  }
+
+  # API Key
+  type APIKey {
+    key: String!
+    userId: ID!
+    role: String!
+    dailyLimit: Int!
+    createdAt: String!
   }
 
   # Queries
@@ -221,6 +398,8 @@ export const schema = buildSchema(`
     
     # Insights
     insight(stateCode: String!, language: String): AIInsight
+    seasonalReport(stateCode: String!, language: String): AIInsight
+    policyRecommendations(stateCode: String!, language: String): AIInsight
     
     # Alerts
     alerts(userId: ID!): [Alert!]!
@@ -237,6 +416,19 @@ export const schema = buildSchema(`
     
     # Stats
     stateStats(stateCode: String!): StateStats
+
+    # Policy Maker Queries
+    regionStats(level: String!, code: String!): RegionStats!
+    heatmapData(stateCode: String!): [HeatmapPoint!]!
+    districtComparison(stateCode: String!): [DistrictSummary!]!
+    bulkAlerts(regionCode: String, status: String): [BulkAlert!]!
+    bulkAlertTracking(alertId: ID!): BulkAlertTracking
+
+    # Researcher Queries
+    dataset(states: [String!], districts: [String!], dateFrom: String, dateTo: String, limit: Int): [WaterReading!]!
+    dataStats(states: [String!], dateFrom: String, dateTo: String): DataStats!
+    correlations(state: String): Correlations!
+    anomalies(state: String, threshold: Float): [Anomaly!]!
   }
 
   type StateStats {
@@ -266,5 +458,19 @@ export const schema = buildSchema(`
     # Data sync (admin only)
     syncWRISData(state: String!, district: String!, source: String, days: Int): FetchResult!
     syncNASAData(latitude: Float!, longitude: Float!, days: Int): FetchResult!
+
+    # Policy Maker Mutations
+    runScenario(input: ScenarioInput!): ScenarioResult!
+    createBulkAlert(userId: ID!, input: BulkAlertInput!): BulkAlert!
+    updateBulkAlertStatus(alertId: ID!, status: String!): Boolean!
+    acknowledgeStationAlert(stationAlertId: ID!, userId: ID!): Boolean!
+    generatePolicyBrief(regionCode: String!): String!
+    policyAgentChat(message: String!, context: String): ChatResponse!
+
+    # Researcher Mutations
+    generateAPIKey(userId: ID!): APIKey!
+    revokeAPIKey(apiKey: String!, userId: ID!): Boolean!
+    researchAgentChat(message: String!, context: String): ChatResponse!
   }
 `);
+

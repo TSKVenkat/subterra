@@ -8,8 +8,8 @@ import { initializeFirebase } from './config/firebase.js';
 import { initializeRedis } from './config/redis.js';
 import { CronManager } from './services/cronManager.js';
 import { logger } from './utils/logger.js';
-
-
+import apiRoutes from './routes/api.js';
+import uploadRoutes from './routes/upload.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -40,6 +40,10 @@ app.use(express.urlencoded({ extended: true }));
 app.get('/health', (req, res) => {
   res.json({ status: 'healthy', timestamp: new Date().toISOString() });
 });
+
+// REST API routes (for external API key access)
+app.use('/api/v1', apiRoutes);
+app.use('/upload', uploadRoutes);
 
 // GraphQL endpoint using graphql-http - pass resolvers as rootValue
 // Include auth context extraction for authenticated queries

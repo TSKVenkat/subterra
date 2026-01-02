@@ -73,3 +73,4 @@ backend/scripts/nasa_power_cache/*
 *.db
 *.sqlite
 *.sqlite3
+chroma_data/

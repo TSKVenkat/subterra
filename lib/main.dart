@@ -8,6 +8,7 @@ import 'package:graphql_flutter/graphql_flutter.dart';
 import 'firebase_options.dart';
 import 'app/app.dart';
 import 'core/constants/app_constants.dart';
+import 'core/config/env_config.dart';
 import 'data/services/auth_service.dart';
 import 'data/services/location_service.dart';
 import 'data/models/water_models.dart';
@@ -17,6 +18,14 @@ import 'features/onboarding/splash_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  
+  // Step 0: Load environment variables (with fallback)
+  try {
+    await EnvConfig.init();
+    debugPrint('✅ Environment loaded');
+  } catch (e) {
+    debugPrint('⚠️ Failed to load .env file: $e (using defaults)');
+  }
   
   // Step 1: Initialize Firebase
   await Firebase.initializeApp(
