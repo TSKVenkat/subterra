@@ -16,6 +16,52 @@ class ExpertService {
     if (apiKey != null) 'x-api-key': apiKey!,
   };
 
+  // ============ COMMON APIS ============
+
+  /// Get stations with optional filters
+  Future<List<Map<String, dynamic>>> getStations({
+    String? state,
+    String? district,
+    int limit = 50,
+  }) async {
+    final query = '''
+      query GetStations(\$state: String, \$district: String, \$limit: Int) {
+        stations(state: \$state, district: \$district, limit: \$limit) {
+          id
+          code
+          name
+          state
+          district
+          location {
+            latitude
+            longitude
+          }
+          currentLevel
+          lastUpdated
+          status
+        }
+      }
+    ''';
+
+    final result = await _graphqlQuery(query, {
+      'state': state,
+      'district': district,
+      'limit': limit,
+    });
+    
+    // Flatten location for easier use in Flutter
+    final stations = List<Map<String, dynamic>>.from(result['stations'] ?? []);
+    return stations.map((s) {
+      final location = s['location'] as Map<String, dynamic>?;
+      return {
+        ...s,
+        'latitude': location?['latitude'],
+        'longitude': location?['longitude'],
+        'latestLevel': s['currentLevel'],
+      };
+    }).toList();
+  }
+
   // ============ POLICY MAKER APIS ============
 
   /// Get region statistics
@@ -144,6 +190,36 @@ class ExpertService {
         'message': message,
       }
     });
+  }
+
+  /// Get bulk alerts for a region
+  Future<List<Map<String, dynamic>>> getBulkAlerts({
+    String? regionCode,
+    String status = 'ACTIVE',
+  }) async {
+    final query = '''
+      query GetBulkAlerts(\$regionCode: String, \$status: String) {
+        bulkAlerts(regionCode: \$regionCode, status: \$status) {
+          id
+          type
+          level
+          title
+          message
+          regionCode
+          stationCount
+          createdAt
+          status
+          acknowledgements
+        }
+      }
+    ''';
+
+    final result = await _graphqlQuery(query, {
+      'regionCode': regionCode,
+      'status': status,
+    });
+    
+    return List<Map<String, dynamic>>.from(result['bulkAlerts'] ?? []);
   }
 
   /// Generate policy brief PDF (returns base64)

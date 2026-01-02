@@ -29,6 +29,16 @@ export class AnalyticsService {
      * Calculate correlations between water levels and covariates
      */
     calculateCorrelations(data) {
+        // Handle null/empty data
+        if (!data || !Array.isArray(data) || data.length === 0) {
+            return {
+                level_rainfall: 0,
+                level_temperature: 0,
+                level_month: 0,
+                rainfall_temperature: 0
+            };
+        }
+
         const levels = data.map(d => d.level).filter(l => l != null);
         const rainfall = data.map(d => d.rainfall || 0);
         const temperature = data.map(d => d.temperature || 25);
@@ -38,6 +48,15 @@ export class AnalyticsService {
         });
 
         const minLen = Math.min(levels.length, rainfall.length, temperature.length, months.length);
+
+        if (minLen === 0) {
+            return {
+                level_rainfall: 0,
+                level_temperature: 0,
+                level_month: 0,
+                rainfall_temperature: 0
+            };
+        }
 
         return {
             level_rainfall: this.pearsonCorrelation(levels.slice(0, minLen), rainfall.slice(0, minLen)),
@@ -51,6 +70,11 @@ export class AnalyticsService {
      * Detect anomalies using z-score
      */
     detectAnomalies(data, threshold = 2.5) {
+        // Handle null/empty data
+        if (!data || !Array.isArray(data) || data.length === 0) {
+            return [];
+        }
+
         const levels = data.map(d => d.level).filter(l => l != null);
         if (levels.length === 0) return [];
 

@@ -60,11 +60,22 @@ export class ResearchController {
      * Get dataset statistics without full data
      */
     async getDataStats(filters) {
-        const data = await this.getDataset({ ...filters, limit: 100000 });
+        let data;
+        try {
+            data = await this.getDataset({ ...filters, limit: 100000 });
+        } catch (error) {
+            logger.warn('Error fetching dataset for stats:', error.message);
+            data = [];
+        }
+
+        // Handle null/empty data
+        if (!data || !Array.isArray(data)) {
+            data = [];
+        }
 
         const levels = data.map(d => d.level).filter(l => l != null);
-        const stationSet = new Set(data.map(d => d.stationCode));
-        const stateSet = new Set(data.map(d => d.state));
+        const stationSet = new Set(data.map(d => d.stationCode).filter(Boolean));
+        const stateSet = new Set(data.map(d => d.state).filter(Boolean));
 
         const dates = data.map(d => new Date(d.timestamp)).filter(d => !isNaN(d));
 
@@ -78,10 +89,10 @@ export class ResearchController {
             },
             levelStats: {
                 count: levels.length,
-                mean: levels.length > 0 ? levels.reduce((a, b) => a + b, 0) / levels.length : null,
+                mean: levels.length > 0 ? Math.round((levels.reduce((a, b) => a + b, 0) / levels.length) * 100) / 100 : null,
                 min: levels.length > 0 ? Math.min(...levels) : null,
                 max: levels.length > 0 ? Math.max(...levels) : null,
-                std: levels.length > 0 ? this.calculateStd(levels) : null
+                std: levels.length > 0 ? Math.round(this.calculateStd(levels) * 100) / 100 : null
             }
         };
     }

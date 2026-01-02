@@ -6,6 +6,7 @@ import 'widgets/scenario_simulator.dart';
 import 'widgets/region_stats_card.dart';
 import 'widgets/district_ranking.dart';
 import 'widgets/bulk_alert_panel.dart';
+import 'widgets/user_reports_view.dart';
 
 /// Policy Maker Dashboard - Main screen for government officials
 class PolicyDashboard extends StatefulWidget {
@@ -78,9 +79,14 @@ class _PolicyDashboardState extends State<PolicyDashboard> {
                 label: Text('Alerts'),
               ),
               NavigationRailDestination(
+                icon: Icon(Icons.assignment_outlined),
+                selectedIcon: Icon(Icons.assignment),
+                label: Text('User Reports'),
+              ),
+              NavigationRailDestination(
                 icon: Icon(Icons.description_outlined),
                 selectedIcon: Icon(Icons.description),
-                label: Text('Reports'),
+                label: Text('Policy Briefs'),
               ),
             ],
           ),
@@ -157,7 +163,9 @@ class _PolicyDashboardState extends State<PolicyDashboard> {
       case 2:
         return 'Bulk Alerts';
       case 3:
-        return 'Policy Reports';
+        return 'User Reports';
+      case 4:
+        return 'Policy Briefs';
       default:
         return 'Dashboard';
     }
@@ -178,6 +186,10 @@ class _PolicyDashboardState extends State<PolicyDashboard> {
           expertService: _expertService,
         );
       case 3:
+        return UserReportsView(
+          stateCode: _selectedState,
+        );
+      case 4:
         return _buildReportsPage();
       default:
         return const Center(child: Text('Select a page'));

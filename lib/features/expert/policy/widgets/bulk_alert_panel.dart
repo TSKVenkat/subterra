@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:subterra/data/services/expert_service.dart';
 
 /// Bulk Alert Panel - Create and manage bulk alerts
@@ -124,6 +125,7 @@ class _BulkAlertPanelState extends State<BulkAlertPanel> {
                         style: ElevatedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           backgroundColor: _getLevelColor(),
+                          foregroundColor: Colors.white,
                         ),
                       ),
                     ),
@@ -142,9 +144,18 @@ class _BulkAlertPanelState extends State<BulkAlertPanel> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Active Alerts',
-                      style: Theme.of(context).textTheme.titleLarge,
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Active Alerts',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.refresh),
+                          onPressed: () => setState(() {}),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 16),
                     Expanded(
@@ -161,37 +172,50 @@ class _BulkAlertPanelState extends State<BulkAlertPanel> {
   }
 
   Widget _buildAlertsList() {
-    // Placeholder for alerts list
-    return ListView(
-      children: [
-        _AlertListTile(
-          title: 'Critical Water Shortage Alert',
-          level: 'CRITICAL',
-          regionCode: widget.regionCode,
-          stationCount: 45,
-          acknowledged: 12,
-          createdAt: '2024-01-15',
-        ),
-        const Divider(),
-        _AlertListTile(
-          title: 'Conservation Advisory',
-          level: 'WARNING',
-          regionCode: widget.regionCode,
-          stationCount: 120,
-          acknowledged: 89,
-          createdAt: '2024-01-10',
-        ),
-        const Divider(),
-        _AlertListTile(
-          title: 'Monsoon Preparation Notice',
-          level: 'INFO',
-          regionCode: widget.regionCode,
-          stationCount: 200,
-          acknowledged: 178,
-          createdAt: '2024-01-05',
-        ),
-      ],
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      future: widget.expertService.getBulkAlerts(regionCode: widget.regionCode),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        if (snapshot.hasError) {
+          return Center(child: Text('Error: ${snapshot.error}'));
+        }
+
+        final alerts = snapshot.data ?? [];
+
+        if (alerts.isEmpty) {
+          return const Center(child: Text('No active alerts'));
+        }
+
+        return ListView.separated(
+          itemCount: alerts.length,
+          separatorBuilder: (context, index) => const Divider(),
+          itemBuilder: (context, index) {
+            final alert = alerts[index];
+            return _AlertListTile(
+              title: alert['title'] ?? 'Untitled',
+              level: alert['level'] ?? 'INFO',
+              regionCode: alert['regionCode'] ?? '',
+              stationCount: alert['stationCount'] ?? 0,
+              acknowledged: alert['acknowledgements'] ?? 0,
+              createdAt: _formatDate(alert['createdAt']),
+            );
+          },
+        );
+      },
     );
+  }
+
+  String _formatDate(String? dateStr) {
+    if (dateStr == null) return '';
+    try {
+      final date = DateTime.parse(dateStr);
+      return DateFormat('MMM d, yyyy').format(date);
+    } catch (e) {
+      return dateStr;
+    }
   }
 
   Color _getLevelColor() {
@@ -217,7 +241,7 @@ class _BulkAlertPanelState extends State<BulkAlertPanel> {
 
     try {
       await widget.expertService.createBulkAlert(
-        userId: 'current_user_id',
+        userId: 'current_user_id', // In a real app, this would come from auth provider
         regionCode: widget.regionCode,
         level: _selectedLevel,
         title: _titleController.text,
@@ -230,6 +254,7 @@ class _BulkAlertPanelState extends State<BulkAlertPanel> {
         );
         _titleController.clear();
         _messageController.clear();
+        setState(() {}); // Refresh list
       }
     } catch (e) {
       if (mounted) {
@@ -238,7 +263,9 @@ class _BulkAlertPanelState extends State<BulkAlertPanel> {
         );
       }
     } finally {
-      setState(() => _isCreating = false);
+      if (mounted) {
+        setState(() => _isCreating = false);
+      }
     }
   }
 }

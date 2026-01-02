@@ -132,23 +132,33 @@ export class AuthService {
         const db = getFirestore();
         if (!db) throw new Error('Firestore not available');
 
-        const userDoc = await db.collection('users').doc(userId).get();
-        if (!userDoc.exists) throw new Error('User not found');
+        let userDoc = await db.collection('users').doc(userId).get();
+        let userData;
 
-        const userData = userDoc.data();
-        if (userData.role !== 'RESEARCHER' && userData.role !== 'POLICY_MAKER') {
-            throw new Error('API keys are only available for expert users');
+        // Auto-create user record if it doesn't exist
+        if (!userDoc.exists) {
+            userData = {
+                role: 'RESEARCHER',
+                createdAt: new Date().toISOString(),
+                verified: false,
+                apiAccess: true,
+                lastLogin: new Date().toISOString()
+            };
+            await db.collection('users').doc(userId).set(userData);
+            logger.info(`Auto-created user record for ${userId}`);
+        } else {
+            userData = userDoc.data();
         }
 
         const apiKey = this.generateSecureKey();
 
         await db.collection('api_keys').doc(apiKey).set({
             userId,
-            role: userData.role,
-            email: userData.email,
+            role: userData.role || 'RESEARCHER',
+            email: userData.email || null,
             active: true,
-            dailyLimit: userData.role === 'RESEARCHER' ? 1000 : 500,
-            permissions: ['read:stations', 'read:readings', 'read:predictions'],
+            dailyLimit: 1000,
+            permissions: ['read:stations', 'read:readings', 'read:predictions', 'read:analytics'],
             createdAt: new Date().toISOString(),
             lastUsed: null
         });

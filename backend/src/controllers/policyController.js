@@ -1,6 +1,25 @@
 import { getFirestore } from '../config/firebase.js';
 import { cacheGet, cacheSet } from '../config/redis.js';
+import { WRISService } from '../services/wrisService.js';
 import { logger } from '../utils/logger.js';
+
+const wrisService = new WRISService();
+
+// Known districts for each state (top 3 for faster fetches)
+const STATE_DISTRICTS = {
+    'Tamil Nadu': ['Chennai', 'Coimbatore', 'Madurai'],
+    'Karnataka': ['Bangalore Urban', 'Mysore', 'Belgaum'],
+    'Maharashtra': ['Pune', 'Mumbai', 'Nagpur'],
+    'Andhra Pradesh': ['Visakhapatnam', 'Vijayawada', 'Guntur'],
+    'Gujarat': ['Ahmedabad', 'Surat', 'Vadodara'],
+    'Rajasthan': ['Jaipur', 'Udaipur', 'Jodhpur'],
+    'Uttar Pradesh': ['Lucknow', 'Varanasi', 'Kanpur'],
+    'Madhya Pradesh': ['Indore', 'Bhopal', 'Gwalior'],
+    'West Bengal': ['Kolkata', 'Howrah', 'Durgapur'],
+    'Kerala': ['Thiruvananthapuram', 'Kochi', 'Kozhikode'],
+    'Telangana': ['Hyderabad', 'Warangal', 'Karimnagar'],
+    'Odisha': ['Bhubaneswar', 'Cuttack', 'Baleshwar'],
+};
 
 /**
  * Policy Controller
@@ -9,8 +28,6 @@ import { logger } from '../utils/logger.js';
 export class PolicyController {
     /**
      * Get aggregated statistics for a region
-     * @param {string} level - 'state' | 'district' | 'block'
-     * @param {string} code - Region code (e.g., 'Karnataka')
      */
     async getRegionStats(level, code) {
         const cacheKey = `policy:stats:${level}:${code}`;
@@ -20,26 +37,62 @@ export class PolicyController {
             return cached;
         }
 
+        let stations = [];
+
+        // Try Firestore first
         const db = getFirestore();
-        if (!db) {
-            logger.warn('Firestore not available');
-            return this.getEmptyStats();
+        if (db) {
+            let query = db.collection('stations');
+            if (level === 'state') {
+                query = query.where('state', '==', code);
+            } else if (level === 'district') {
+                query = query.where('district', '==', code);
+            } else if (level === 'block') {
+                query = query.where('block', '==', code);
+            }
+
+            const snapshot = await query.get();
+            stations = snapshot.docs.map(doc => ({
+                id: doc.id,
+                ...doc.data()
+            }));
         }
 
-        let query = db.collection('stations');
-        if (level === 'state') {
-            query = query.where('state', '==', code);
-        } else if (level === 'district') {
-            query = query.where('district', '==', code);
-        } else if (level === 'block') {
-            query = query.where('block', '==', code);
-        }
+        // Fallback: Fetch directly from WRIS API if Firestore has no data
+        if (stations.length === 0 && level === 'state') {
+            logger.info(`No Firestore data for ${code}, fetching from WRIS API...`);
+            const districts = STATE_DISTRICTS[code] || [''];
 
-        const snapshot = await query.get();
-        const stations = snapshot.docs.map(doc => ({
-            id: doc.id,
-            ...doc.data()
-        }));
+            try {
+                const stationMap = new Map();
+
+                for (const district of districts) {
+                    const readings = await wrisService.fetchReadings('groundwater', code, district, 30);
+
+                    for (const r of readings) {
+                        const stationCode = r.stationCode || r.stationName || 'unknown';
+                        if (!stationMap.has(stationCode)) {
+                            stationMap.set(stationCode, {
+                                id: stationCode,
+                                code: stationCode,
+                                name: r.stationName,
+                                state: code,
+                                district: r.district || district || 'Unknown',
+                                currentLevel: r.level || r.dataValue,
+                                latitude: r.latitude,
+                                longitude: r.longitude,
+                                trend: 'STABLE'
+                            });
+                        }
+                    }
+                }
+
+                stations = Array.from(stationMap.values());
+                logger.info(`Fetched ${stations.length} stations from WRIS API for ${code}`);
+            } catch (error) {
+                logger.error(`WRIS API fetch failed for ${code}: ${error.message}`);
+            }
+        }
 
         const levels = stations
             .filter(s => s.currentLevel != null)
@@ -72,28 +125,64 @@ export class PolicyController {
         const cached = await cacheGet(cacheKey);
         if (cached) return cached;
 
+        let heatmapData = [];
+
         const db = getFirestore();
-        if (!db) return [];
+        if (db) {
+            const snapshot = await db.collection('stations')
+                .where('state', '==', stateCode)
+                .get();
 
-        const snapshot = await db.collection('stations')
-            .where('state', '==', stateCode)
-            .get();
+            heatmapData = snapshot.docs
+                .map(doc => {
+                    const data = doc.data();
+                    if (!data.latitude || !data.longitude) return null;
+                    return {
+                        lat: data.latitude,
+                        lng: data.longitude,
+                        intensity: this.levelToIntensity(data.currentLevel),
+                        level: data.currentLevel,
+                        district: data.district || 'Unknown',
+                        block: data.block || null,
+                        stationCode: data.code || doc.id
+                    };
+                })
+                .filter(Boolean);
+        }
 
-        const heatmapData = snapshot.docs
-            .map(doc => {
-                const data = doc.data();
-                if (!data.latitude || !data.longitude) return null;
-                return {
-                    lat: data.latitude,
-                    lng: data.longitude,
-                    intensity: this.levelToIntensity(data.currentLevel),
-                    level: data.currentLevel,
-                    district: data.district || 'Unknown',
-                    block: data.block || null,
-                    stationCode: data.code || doc.id
-                };
-            })
-            .filter(Boolean);
+        // Fallback: Fetch from WRIS API if no data
+        if (heatmapData.length === 0) {
+            logger.info(`No heatmap data in Firestore for ${stateCode}, fetching from WRIS...`);
+            const districts = STATE_DISTRICTS[stateCode] || [''];
+
+            try {
+                const stationMap = new Map();
+
+                for (const district of districts) {
+                    const readings = await wrisService.fetchReadings('groundwater', stateCode, district, 30);
+
+                    for (const r of readings) {
+                        const code = r.stationCode || r.stationName || 'unknown';
+                        if (!stationMap.has(code) && r.latitude && r.longitude) {
+                            stationMap.set(code, {
+                                lat: r.latitude,
+                                lng: r.longitude,
+                                intensity: this.levelToIntensity(r.level || r.dataValue),
+                                level: r.level || r.dataValue,
+                                district: r.district || district || 'Unknown',
+                                block: null,
+                                stationCode: code
+                            });
+                        }
+                    }
+                }
+
+                heatmapData = Array.from(stationMap.values());
+                logger.info(`Fetched ${heatmapData.length} heatmap points from WRIS for ${stateCode}`);
+            } catch (error) {
+                logger.error(`WRIS heatmap fetch failed: ${error.message}`);
+            }
+        }
 
         await cacheSet(cacheKey, heatmapData, 1800);
         return heatmapData;
@@ -107,34 +196,71 @@ export class PolicyController {
         const cached = await cacheGet(cacheKey);
         if (cached) return cached;
 
-        const db = getFirestore();
-        if (!db) return [];
-
-        const snapshot = await db.collection('stations')
-            .where('state', '==', stateCode)
-            .get();
-
         const districtMap = new Map();
-        snapshot.docs.forEach(doc => {
-            const data = doc.data();
-            const district = data.district || 'Unknown';
 
-            if (!districtMap.has(district)) {
-                districtMap.set(district, {
-                    name: district,
-                    stations: [],
-                    levels: []
-                });
+        const db = getFirestore();
+        if (db) {
+            const snapshot = await db.collection('stations')
+                .where('state', '==', stateCode)
+                .get();
+
+            snapshot.docs.forEach(doc => {
+                const data = doc.data();
+                const district = data.district || 'Unknown';
+
+                if (!districtMap.has(district)) {
+                    districtMap.set(district, {
+                        name: district,
+                        stations: [],
+                        levels: []
+                    });
+                }
+
+                const entry = districtMap.get(district);
+                entry.stations.push(data);
+                if (data.currentLevel != null) {
+                    entry.levels.push(data.currentLevel);
+                }
+            });
+        }
+
+        // Fallback: Fetch from WRIS API if no data
+        if (districtMap.size === 0) {
+            logger.info(`No district data in Firestore for ${stateCode}, fetching from WRIS...`);
+            const districts = STATE_DISTRICTS[stateCode] || [''];
+
+            try {
+                for (const district of districts) {
+                    const readings = await wrisService.fetchReadings('groundwater', stateCode, district, 30);
+
+                    for (const r of readings) {
+                        const districtName = r.district || district || 'Unknown';
+                        if (!districtMap.has(districtName)) {
+                            districtMap.set(districtName, {
+                                name: districtName,
+                                stations: [],
+                                levels: []
+                            });
+                        }
+                        const entry = districtMap.get(districtName);
+                        entry.stations.push({
+                            code: r.stationCode || r.stationName,
+                            currentLevel: r.level || r.dataValue,
+                            trend: 'STABLE'
+                        });
+                        if (r.level != null) {
+                            entry.levels.push(r.level);
+                        }
+                    }
+                }
+
+                logger.info(`Fetched ${districtMap.size} districts from WRIS for ${stateCode}`);
+            } catch (error) {
+                logger.error(`WRIS district fetch failed: ${error.message}`);
             }
+        }
 
-            const entry = districtMap.get(district);
-            entry.stations.push(data);
-            if (data.currentLevel != null) {
-                entry.levels.push(data.currentLevel);
-            }
-        });
-
-        const districts = Array.from(districtMap.values()).map(d => ({
+        const districtsList = Array.from(districtMap.values()).map(d => ({
             name: d.name,
             totalStations: d.stations.length,
             critical: d.stations.filter(s => s.currentLevel != null && s.currentLevel < -20).length,
@@ -143,10 +269,10 @@ export class PolicyController {
             riskScore: this.calculateRiskScore(d.stations)
         }));
 
-        districts.sort((a, b) => b.riskScore - a.riskScore);
+        districtsList.sort((a, b) => b.riskScore - a.riskScore);
 
-        await cacheSet(cacheKey, districts, 3600);
-        return districts;
+        await cacheSet(cacheKey, districtsList, 3600);
+        return districtsList;
     }
 
     /**

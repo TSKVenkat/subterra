@@ -216,6 +216,13 @@ async def predict(request: PredictionRequest):
         predictions = []
         base_date = datetime.now()
         
+        def sanitize_float(val, default=0.0):
+            """Replace NaN/Inf with default value"""
+            import math
+            if math.isnan(val) or math.isinf(val):
+                return default
+            return val
+        
         for i in range(min(request.horizon, result['median'].shape[1])):
             pred_date = base_date + timedelta(days=i + 1)
             
@@ -230,6 +237,11 @@ async def predict(request: PredictionRequest):
                 median = median * target_std + target_mean
                 lower = lower * target_std + target_mean
                 upper = upper * target_std + target_mean
+            
+            # Sanitize to avoid JSON serialization errors
+            median = sanitize_float(median, -10.0)
+            lower = sanitize_float(lower, median - 2.0)
+            upper = sanitize_float(upper, median + 2.0)
             
             predictions.append({
                 "date": pred_date.strftime("%Y-%m-%d"),

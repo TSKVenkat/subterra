@@ -37,46 +37,113 @@ export class ScenarioController {
 
         const impact = this.calculateImpact(baseline, scenario);
 
+        // Map snake_case from ML service to camelCase for GraphQL
+        const mapPredictions = (preds) => (preds || []).map(p => ({
+            date: p.date,
+            predictedLevel: p.predicted_level ?? p.predictedLevel ?? 0,
+            confidenceLow: p.confidence_low ?? p.confidenceLow ?? 0,
+            confidenceHigh: p.confidence_high ?? p.confidenceHigh ?? 0
+        }));
+
         return {
             regionCode,
             interventions,
             horizonMonths,
-            baseline: baseline.predictions || [],
-            scenario: scenario.predictions || [],
+            baseline: mapPredictions(baseline.predictions),
+            scenario: mapPredictions(scenario.predictions),
             impact,
             generatedAt: new Date().toISOString()
         };
     }
 
     /**
-     * Get historical data for a region
+     * Get historical data for a region - fetches from MULTIPLE districts to ensure 90+ readings
      */
     async getRegionHistorical(regionCode) {
-        const db = getFirestore();
-        if (!db) {
-            return { regionCode, historicalLevels: [], rainfall: [], temperature: [] };
+        logger.info(`Fetching historical data for ${regionCode} - need 90+ readings for ML model`);
+
+        // Districts per state - fetch from multiple to get enough data
+        const stateDistricts = {
+            'Tamil Nadu': ['Chennai', 'Coimbatore', 'Madurai', 'Tiruchirappalli', 'Salem'],
+            'Karnataka': ['Bangalore Urban', 'Mysore', 'Belgaum', 'Mangalore', 'Hubli-Dharwad'],
+            'Maharashtra': ['Pune', 'Mumbai', 'Nagpur', 'Nashik', 'Aurangabad'],
+            'Andhra Pradesh': ['Visakhapatnam', 'Vijayawada', 'Guntur', 'Nellore', 'Kurnool'],
+            'Gujarat': ['Ahmedabad', 'Surat', 'Vadodara', 'Rajkot', 'Gandhinagar'],
+            'Rajasthan': ['Jaipur', 'Jodhpur', 'Udaipur', 'Kota', 'Bikaner'],
+            'Uttar Pradesh': ['Lucknow', 'Kanpur', 'Varanasi', 'Agra', 'Allahabad'],
+            'Madhya Pradesh': ['Indore', 'Bhopal', 'Jabalpur', 'Gwalior', 'Ujjain'],
+            'West Bengal': ['Kolkata', 'Howrah', 'Durgapur', 'Asansol', 'Siliguri'],
+            'Kerala': ['Thiruvananthapuram', 'Kochi', 'Kozhikode', 'Thrissur', 'Kollam'],
+            'Telangana': ['Hyderabad', 'Warangal', 'Nizamabad', 'Karimnagar', 'Khammam'],
+            'Odisha': ['Bhubaneswar', 'Cuttack', 'Rourkela', 'Berhampur', 'Sambalpur'],
+        };
+
+        const districts = stateDistricts[regionCode] || [''];
+        let allReadings = [];
+
+        try {
+            const { WRISService } = await import('../services/wrisService.js');
+            const wrisService = new WRISService();
+
+            // Fetch from each district with 365-day range
+            for (const district of districts) {
+                if (allReadings.length >= 90) break; // We have enough
+
+                logger.info(`Fetching from ${regionCode}/${district} (365 days)...`);
+                try {
+                    const readings = await wrisService.fetchReadings('groundwater', regionCode, district, 365);
+                    logger.info(`Got ${readings.length} readings from ${district}`);
+
+                    // Add readings with their source info
+                    const mapped = readings.map(r => ({
+                        level: r.level || r.dataValue,
+                        rainfall: r.rainfall || 0,
+                        temperature: r.temperature || 25,
+                        timestamp: new Date(r.timestamp),
+                        district: district,
+                        stationCode: r.stationCode
+                    }));
+
+                    allReadings.push(...mapped);
+                } catch (err) {
+                    logger.warn(`Failed to fetch from ${district}: ${err.message}`);
+                }
+            }
+
+            logger.info(`Total readings fetched: ${allReadings.length}`);
+
+            // Sort by timestamp (newest first) and deduplicate by station+date
+            const seen = new Set();
+            allReadings = allReadings
+                .filter(r => r.level != null && !isNaN(r.level))
+                .sort((a, b) => b.timestamp - a.timestamp)
+                .filter(r => {
+                    const key = `${r.stationCode}_${r.timestamp.toISOString().split('T')[0]}`;
+                    if (seen.has(key)) return false;
+                    seen.add(key);
+                    return true;
+                });
+
+            logger.info(`After deduplication: ${allReadings.length} unique readings`);
+
+        } catch (error) {
+            logger.error(`WRIS fetch failed: ${error.message}`);
         }
 
-        const snapshot = await db.collection('readings')
-            .where('state', '==', regionCode)
-            .orderBy('timestamp', 'desc')
-            .limit(90)
-            .get();
-
-        const readings = snapshot.docs.map(doc => doc.data());
-
-        const historicalLevels = readings
+        const historicalLevels = allReadings
             .map(r => r.level)
-            .filter(l => l != null)
-            .reverse();
+            .filter(l => l != null && !isNaN(l))
+            .slice(0, 90);
 
-        const rainfall = readings
-            .map(r => r.rainfall || 0)
-            .reverse();
+        const rainfall = allReadings
+            .map(r => r.rainfall)
+            .slice(0, 90);
 
-        const temperature = readings
-            .map(r => r.temperature || 25)
-            .reverse();
+        const temperature = allReadings
+            .map(r => r.temperature)
+            .slice(0, 90);
+
+        logger.info(`Returning ${historicalLevels.length} historical levels for ML model`);
 
         return {
             regionCode,
@@ -124,7 +191,7 @@ export class ScenarioController {
     }
 
     /**
-     * Run TFT prediction
+     * Run TFT prediction via ML service
      */
     async runTFTPrediction(data, horizon) {
         try {
@@ -141,16 +208,18 @@ export class ScenarioController {
             });
 
             if (!response.ok) {
-                logger.warn(`TFT prediction failed: ${response.status}`);
+                const errorText = await response.text();
+                logger.error(`TFT prediction failed: ${response.status} - ${errorText}`);
                 return { predictions: [] };
             }
 
             return await response.json();
         } catch (error) {
-            logger.error(`TFT prediction error: ${error.message}`);
+            logger.error(`ML service error: ${error.message}`);
             return { predictions: [] };
         }
     }
+
 
     /**
      * Calculate impact metrics

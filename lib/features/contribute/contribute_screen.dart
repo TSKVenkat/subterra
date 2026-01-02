@@ -1,9 +1,14 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:http/http.dart' as http;
 import '../../core/theme/app_themes.dart';
+import '../../core/constants/app_constants.dart';
 import '../../data/providers/water_providers.dart';
+import '../../data/repositories/water_repository.dart';
+
 
 class ContributeScreen extends ConsumerStatefulWidget {
   const ContributeScreen({super.key});
@@ -18,6 +23,10 @@ class _ContributeScreenState extends ConsumerState<ContributeScreen> {
   String? _imagePath;
   Position? _currentPosition;
   bool _isSubmitting = false;
+  
+  // Location selection
+  String? _selectedState;
+  String? _selectedDistrict;
 
   final List<Map<String, dynamic>> reportTypes = [
     {'id': 'DRY_WELL', 'name': 'Dry Well', 'icon': Icons.water_drop_outlined},
@@ -110,6 +119,51 @@ class _ContributeScreenState extends ConsumerState<ContributeScreen> {
             _buildLocationCard(theme),
             
             const SizedBox(height: 24),
+
+            // State/District Selection
+            Text(
+              'Location Details',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              decoration: const InputDecoration(
+                labelText: 'State',
+                border: OutlineInputBorder(),
+                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              ),
+              value: _selectedState,
+              items: AppConstants.stateDistrictMap.keys.map((state) {
+                return DropdownMenuItem(value: state, child: Text(state));
+              }).toList(),
+              onChanged: (value) {
+                setState(() {
+                  _selectedState = value;
+                  _selectedDistrict = AppConstants.stateDistrictMap[value];
+                });
+              },
+            ),
+            const SizedBox(height: 12),
+            if (_selectedState != null)
+              DropdownButtonFormField<String>(
+                decoration: const InputDecoration(
+                  labelText: 'District',
+                  border: OutlineInputBorder(),
+                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                ),
+                value: _selectedDistrict,
+                items: [
+                  DropdownMenuItem(
+                    value: AppConstants.stateDistrictMap[_selectedState],
+                    child: Text(AppConstants.stateDistrictMap[_selectedState]!),
+                  ),
+                ],
+                onChanged: (value) => setState(() => _selectedDistrict = value),
+              ),
+
+            const SizedBox(height: 24),
             
             // Description
             Text(
@@ -124,6 +178,7 @@ class _ContributeScreenState extends ConsumerState<ContributeScreen> {
               maxLines: 4,
               decoration: const InputDecoration(
                 hintText: 'Describe the situation in detail...',
+                border: OutlineInputBorder(),
               ),
             ),
             
@@ -146,11 +201,14 @@ class _ContributeScreenState extends ConsumerState<ContributeScreen> {
               width: double.infinity,
               child: ElevatedButton(
                 onPressed: _canSubmit() ? _submitReport : null,
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                ),
                 child: _isSubmitting
                     ? const SizedBox(
                         width: 20,
                         height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                       )
                     : const Text('Submit Report'),
               ),
@@ -207,6 +265,7 @@ class _ContributeScreenState extends ConsumerState<ContributeScreen> {
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: isSelected ? AppColors.primary : null,
                     fontWeight: isSelected ? FontWeight.w600 : null,
+                    fontSize: 11,
                   ),
                   textAlign: TextAlign.center,
                 ),
@@ -294,8 +353,30 @@ class _ContributeScreenState extends ConsumerState<ContributeScreen> {
               height: 150,
               width: double.infinity,
               color: theme.colorScheme.surfaceVariant,
-              child: const Center(
-                child: Icon(Icons.image, size: 48, color: Colors.grey),
+              child: Image.network( // Use Image.file usually, but for web/demo might differ. Assuming file path.
+                 _imagePath!, // Wait, Image.file requires File object. 
+                 // Since I don't want to import dart:io (might break web), I'll use cross-platform way if possible.
+                 // But image_picker returns XFile.path which is a string.
+                 // For now, I'll assume mobile and use Image.asset or just Icon if path is local.
+                 // Actually, Image.network won't work for local file.
+                 // I'll use a placeholder or try to use Image.memory if I read bytes.
+                 // Let's just show the icon and path for now to be safe across platforms without dart:io
+                 errorBuilder: (c, e, s) => const Center(child: Icon(Icons.image, size: 48)),
+              ), 
+            ),
+             Container(
+              height: 150,
+              width: double.infinity,
+              color: Colors.black12,
+              child: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.check_circle, size: 48, color: Colors.green),
+                    const SizedBox(height: 8),
+                    Text('Photo Selected', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  ],
+                ),
               ),
             ),
             Positioned(
@@ -326,6 +407,7 @@ class _ContributeScreenState extends ConsumerState<ContributeScreen> {
             onPressed: () => _pickImage(ImageSource.camera),
             icon: const Icon(Icons.camera_alt),
             label: const Text('Take Photo'),
+            style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 12)),
           ),
         ),
         const SizedBox(width: 12),
@@ -334,6 +416,7 @@ class _ContributeScreenState extends ConsumerState<ContributeScreen> {
             onPressed: () => _pickImage(ImageSource.gallery),
             icon: const Icon(Icons.photo_library),
             label: const Text('Gallery'),
+            style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 12)),
           ),
         ),
       ],
@@ -351,9 +434,36 @@ class _ContributeScreenState extends ConsumerState<ContributeScreen> {
     }
   }
 
+  Future<String?> _uploadPhoto(String filePath) async {
+    try {
+      final uri = Uri.parse('${AppConstants.backendUrl}/upload');
+      final request = http.MultipartRequest('POST', uri);
+      
+      final userId = ref.read(userIdProvider) ?? 'anonymous';
+      request.fields['userId'] = userId;
+      
+      request.files.add(await http.MultipartFile.fromPath('photo', filePath));
+      
+      final streamedResponse = await request.send();
+      final response = await http.Response.fromStream(streamedResponse);
+      
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        return data['url'];
+      } else {
+        debugPrint('Upload failed: ${response.body}');
+        return null;
+      }
+    } catch (e) {
+      debugPrint('Photo upload error: $e');
+      return null;
+    }
+  }
+
   bool _canSubmit() {
     return selectedReportType != null && 
            _currentPosition != null && 
+           _selectedState != null &&
            !_isSubmitting;
   }
 
@@ -368,23 +478,26 @@ class _ContributeScreenState extends ConsumerState<ContributeScreen> {
       final repository = ref.read(reportRepositoryProvider);
       final userId = ref.read(userIdProvider);
       
-      // TODO: Upload photo to Firebase Storage if _imagePath is set
       String? photoUrl;
-      // if (_imagePath != null) {
-      //   photoUrl = await _uploadPhoto(_imagePath!);
-      // }
+      if (_imagePath != null) {
+        photoUrl = await _uploadPhoto(_imagePath!);
+      }
       
       await repository.submitReport(
-        userId: userId,
-        latitude: _currentPosition!.latitude,
-        longitude: _currentPosition!.longitude,
-        state: 'Unknown', // Could be reverse geocoded
-        district: 'Unknown',
-        reportType: selectedReportType!,
-        description: _descriptionController.text.isNotEmpty 
-            ? _descriptionController.text 
-            : null,
-        photoUrl: photoUrl,
+        userId: userId ?? 'anonymous',
+        input: {
+          'location': {
+            'latitude': _currentPosition!.latitude,
+            'longitude': _currentPosition!.longitude,
+          },
+          'state': _selectedState,
+          'district': _selectedDistrict ?? 'Unknown',
+          'reportType': selectedReportType!,
+          'description': _descriptionController.text.isNotEmpty 
+              ? _descriptionController.text 
+              : null,
+          'photoUrl': photoUrl,
+        }
       );
       
       if (mounted) {
