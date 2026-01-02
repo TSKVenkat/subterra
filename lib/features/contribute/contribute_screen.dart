@@ -484,8 +484,8 @@ class _ContributeScreenState extends ConsumerState<ContributeScreen> {
       }
       
       await repository.submitReport(
-        userId: userId ?? 'anonymous',
-        input: {
+        userId ?? 'anonymous',
+        {
           'location': {
             'latitude': _currentPosition!.latitude,
             'longitude': _currentPosition!.longitude,
