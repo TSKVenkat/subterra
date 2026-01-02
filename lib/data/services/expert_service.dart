@@ -270,6 +270,8 @@ class ExpertService {
           uniqueStates
           dateRange { from to }
           levelStats { count mean min max std }
+          trendData { date level }
+          districtStats { district avgLevel stationCount }
         }
       }
     ''';
@@ -279,6 +281,38 @@ class ExpertService {
       'dateFrom': dateFrom,
       'dateTo': dateTo,
     });
+  }
+
+  /// Get dataset (Redis-First, from WRIS API)
+  Future<List<Map<String, dynamic>>> getDataset({
+    List<String>? states,
+    List<String>? districts,
+    String? dateFrom,
+    String? dateTo,
+    int limit = 1000,
+  }) async {
+    final query = '''
+      query GetDataset(\$states: [String!], \$districts: [String!], \$dateFrom: String, \$dateTo: String, \$limit: Int) {
+        dataset(states: \$states, districts: \$districts, dateFrom: \$dateFrom, dateTo: \$dateTo, limit: \$limit) {
+          id
+          stationCode
+          stationName
+          level
+          unit
+          timestamp
+          source
+        }
+      }
+    ''';
+
+    final result = await _graphqlQuery(query, {
+      'states': states,
+      'districts': districts,
+      'dateFrom': dateFrom,
+      'dateTo': dateTo,
+      'limit': limit,
+    });
+    return List<Map<String, dynamic>>.from(result['dataset'] ?? []);
   }
 
   /// Get correlations

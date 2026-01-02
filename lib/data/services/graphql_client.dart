@@ -98,6 +98,34 @@ class GraphQLQueries {
     }
   ''';
 
+  static const String getSeasonalReport = '''
+    query GetSeasonalReport(\$stateCode: String!, \$language: String) {
+      seasonalReport(stateCode: \$stateCode, language: \$language) {
+        stateCode
+        content
+        summary
+        recommendations
+        riskLevel
+        generatedAt
+        language
+      }
+    }
+  ''';
+
+  static const String getPolicyRecommendations = '''
+    query GetPolicyRecommendations(\$stateCode: String!, \$language: String) {
+      policyRecommendations(stateCode: \$stateCode, language: \$language) {
+        stateCode
+        content
+        summary
+        recommendations
+        riskLevel
+        generatedAt
+        language
+      }
+    }
+  ''';
+
   static const String getStateStats = '''
     query GetStateStats(\$stateCode: String!) {
       stateStats(stateCode: \$stateCode) {

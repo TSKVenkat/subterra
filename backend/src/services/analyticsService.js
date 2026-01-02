@@ -21,8 +21,10 @@ export class AnalyticsService {
         const numerator = n * sumXY - sumX * sumY;
         const denominator = Math.sqrt((n * sumX2 - sumX * sumX) * (n * sumY2 - sumY * sumY));
 
-        if (denominator === 0) return 0;
-        return numerator / denominator;
+        if (denominator === 0 || isNaN(denominator)) return 0;
+
+        const result = numerator / denominator;
+        return isFinite(result) ? result : 0;
     }
 
     /**
@@ -39,17 +41,11 @@ export class AnalyticsService {
             };
         }
 
-        const levels = data.map(d => d.level).filter(l => l != null);
-        const rainfall = data.map(d => d.rainfall || 0);
-        const temperature = data.map(d => d.temperature || 25);
-        const months = data.map(d => {
-            const date = new Date(d.timestamp);
-            return isNaN(date) ? 6 : date.getMonth() + 1;
-        });
+        // Filter data to only include records with valid levels
+        // This ensures we correlate the level with the rainfall/temp from the SAME record
+        const validData = data.filter(d => d.level != null && !isNaN(d.level));
 
-        const minLen = Math.min(levels.length, rainfall.length, temperature.length, months.length);
-
-        if (minLen === 0) {
+        if (validData.length < 2) {
             return {
                 level_rainfall: 0,
                 level_temperature: 0,
@@ -58,11 +54,19 @@ export class AnalyticsService {
             };
         }
 
+        const levels = validData.map(d => d.level);
+        const rainfall = validData.map(d => d.rainfall || 0);
+        const temperature = validData.map(d => d.temperature || 25);
+        const months = validData.map(d => {
+            const date = new Date(d.timestamp);
+            return isNaN(date.getTime()) ? 6 : date.getMonth() + 1;
+        });
+
         return {
-            level_rainfall: this.pearsonCorrelation(levels.slice(0, minLen), rainfall.slice(0, minLen)),
-            level_temperature: this.pearsonCorrelation(levels.slice(0, minLen), temperature.slice(0, minLen)),
-            level_month: this.pearsonCorrelation(levels.slice(0, minLen), months.slice(0, minLen)),
-            rainfall_temperature: this.pearsonCorrelation(rainfall.slice(0, minLen), temperature.slice(0, minLen))
+            level_rainfall: this.pearsonCorrelation(levels, rainfall),
+            level_temperature: this.pearsonCorrelation(levels, temperature),
+            level_month: this.pearsonCorrelation(levels, months),
+            rainfall_temperature: this.pearsonCorrelation(rainfall, temperature)
         };
     }
 

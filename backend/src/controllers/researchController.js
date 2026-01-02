@@ -1,6 +1,8 @@
-import { getFirestore } from '../config/firebase.js';
 import { cacheGet, cacheSet } from '../config/redis.js';
 import { logger } from '../utils/logger.js';
+import { WRISService } from '../services/wrisService.js';
+
+const wrisService = new WRISService();
 
 /**
  * Research Controller
@@ -9,6 +11,11 @@ import { logger } from '../utils/logger.js';
 export class ResearchController {
     /**
      * Get dataset with filters for research export
+     * REDIS-FIRST ARCHITECTURE:
+     * 1. Check Redis cache for the requested state/district/date range
+     * 2. If miss, fetch directly from WRIS API (live)
+     * 3. Cache result and return
+     * 4. Bypasses Firestore completely for speed and scale
      */
     async getDataset({
         states = [],
@@ -19,40 +26,63 @@ export class ResearchController {
         includeWeather = false,
         limit = 50000
     }) {
-        const db = getFirestore();
-        if (!db) {
-            logger.warn('Firestore not available');
+        // Default to 7 days (matching existing cache keys)
+        const days = 7;
+
+        // Default districts for each state (matching cron job locations)
+        const defaultDistricts = {
+            'Karnataka': 'Bangalore Urban',
+            'Maharashtra': 'Pune',
+            'Tamil Nadu': 'Chennai',
+            'Telangana': 'Hyderabad',
+            'Gujarat': 'Ahmedabad',
+            'Rajasthan': 'Jaipur',
+            'Madhya Pradesh': 'Bhopal',
+            'Uttar Pradesh': 'Lucknow',
+            'West Bengal': 'Kolkata',
+            'Kerala': 'Thiruvananthapuram',
+            'Andhra Pradesh': 'Visakhapatnam',
+            'Punjab': 'Ludhiana'
+        };
+
+        // We primarily support fetching by State for the Research Portal
+        const state = states && states.length > 0 ? states[0] : null;
+        let district = districts && districts.length > 0 ? districts[0] : '';
+
+        // Use default district if not specified
+        if (!district && state && defaultDistricts[state]) {
+            district = defaultDistricts[state];
+        }
+
+        if (!state) {
+            logger.warn('ResearchController: No state provided for dataset fetch');
             return [];
         }
 
-        let query = db.collection('readings');
+        logger.info(`ResearchController: Fetching data for ${state}/${district} (${days} days)`);
 
-        if (dateFrom) {
-            query = query.where('timestamp', '>=', dateFrom);
-        }
-        if (dateTo) {
-            query = query.where('timestamp', '<=', dateTo);
-        }
+        try {
+            // Use wrisService.fetchReadings which has its own caching
+            const readings = await wrisService.fetchReadings('groundwater', state, district, days);
 
-        query = query.orderBy('timestamp', 'desc').limit(limit);
-        const snapshot = await query.get();
+            logger.info(`ResearchController: Got ${readings ? readings.length : 0} records from WRIS`);
 
-        let readings = snapshot.docs.map(doc => ({
-            id: doc.id,
-            ...doc.data()
-        }));
+            if (!readings || readings.length === 0) {
+                return [];
+            }
 
-        if (states.length > 0) {
-            readings = readings.filter(r => states.includes(r.state));
-        }
-        if (districts.length > 0) {
-            readings = readings.filter(r => districts.includes(r.district));
-        }
-        if (stationCodes.length > 0) {
-            readings = readings.filter(r => stationCodes.includes(r.stationCode));
-        }
+            return this.applyMemoryFilters(readings, stationCodes);
 
-        logger.info(`Research export: ${readings.length} records`);
+        } catch (error) {
+            logger.error(`ResearchController: Error fetching data: ${error.message}`);
+            return [];
+        }
+    }
+
+    applyMemoryFilters(readings, stationCodes) {
+        if (stationCodes && stationCodes.length > 0) {
+            return readings.filter(r => stationCodes.includes(r.stationCode));
+        }
         return readings;
     }
 
@@ -79,6 +109,54 @@ export class ResearchController {
 
         const dates = data.map(d => new Date(d.timestamp)).filter(d => !isNaN(d));
 
+        // DEBUG LOGGING
+        if (data.length > 0) {
+            logger.info(`[DEBUG] First record sample: ${JSON.stringify(data[0])}`);
+            logger.info(`[DEBUG] Data length: ${data.length}`);
+        }
+
+        // Calculate Trend Data (Daily Averages)
+        const trendMap = new Map();
+        data.forEach(d => {
+            if (d.timestamp && d.level != null) {
+                const date = new Date(d.timestamp).toISOString().split('T')[0];
+                if (!trendMap.has(date)) {
+                    trendMap.set(date, { sum: 0, count: 0 });
+                }
+                const entry = trendMap.get(date);
+                entry.sum += d.level;
+                entry.count += 1;
+            }
+        });
+
+        const trendData = Array.from(trendMap.entries())
+            .map(([date, { sum, count }]) => ({
+                date,
+                level: Math.round((sum / count) * 100) / 100
+            }))
+            .sort((a, b) => new Date(a.date) - new Date(b.date));
+
+        // Calculate District Stats
+        const districtMap = new Map();
+        data.forEach(d => {
+            if (d.district && d.level != null) {
+                if (!districtMap.has(d.district)) {
+                    districtMap.set(d.district, { sum: 0, count: 0 });
+                }
+                const entry = districtMap.get(d.district);
+                entry.sum += d.level;
+                entry.count += 1;
+            }
+        });
+
+        const districtStats = Array.from(districtMap.entries())
+            .map(([district, { sum, count }]) => ({
+                district,
+                avgLevel: Math.round((sum / count) * 100) / 100,
+                stationCount: count
+            }))
+            .sort((a, b) => a.avgLevel - b.avgLevel); // Sort by level ascending
+
         return {
             totalRecords: data.length,
             uniqueStations: stationSet.size,
@@ -93,7 +171,9 @@ export class ResearchController {
                 min: levels.length > 0 ? Math.min(...levels) : null,
                 max: levels.length > 0 ? Math.max(...levels) : null,
                 std: levels.length > 0 ? Math.round(this.calculateStd(levels) * 100) / 100 : null
-            }
+            },
+            trendData,
+            districtStats
         };
     }
 

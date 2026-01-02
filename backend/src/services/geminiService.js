@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { logger } from '../utils/logger.js';
 
-const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent';
+const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash-001:generateContent';
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const OPENROUTER_MODEL = 'google/gemma-3-27b-it:free';
 
@@ -56,7 +56,10 @@ export class GeminiService {
 
             return response.data?.choices?.[0]?.message?.content;
         } catch (error) {
-            logger.error('OpenRouter API error:', error.message);
+            logger.error(`OpenRouter API error: ${error.message}`);
+            if (error.response) {
+                logger.error(`OpenRouter response data: ${JSON.stringify(error.response.data)}`);
+            }
             throw error;
         }
     }
@@ -93,7 +96,10 @@ export class GeminiService {
             return this.parseInsightResponse(stateCode, content, language);
 
         } catch (error) {
-            logger.error('Gemini API error:', error.message);
+            logger.error(`Gemini API error: ${error.message}`);
+            if (error.response) {
+                logger.error(`Gemini response data: ${JSON.stringify(error.response.data)}`);
+            }
 
             // Fallback to OpenRouter if 429 or other error
             if (this.openRouterKey) {
@@ -119,7 +125,7 @@ export class GeminiService {
      */
     async generateSeasonalReport(stateCode, historicalData, language = 'en') {
         const prompt = `
-Analyze the following groundwater data for ${stateCode} and provide a seasonal water management report.
+Analyze the groundwater data for ${stateCode} and provide a direct seasonal water management report.
 Language: ${this.getLanguageName(language)}
 
 Data Summary:
@@ -129,14 +135,18 @@ Data Summary:
 - Trend: ${historicalData.trend}
 - Recent rainfall: ${historicalData.rainfall}mm
 
+Directives:
+- Speak with authority.
+- Do not use phrases like "based on the data provided".
+- Directly state the assessment and recommendations.
+- Focus on actionable advice for farmers.
+
 Provide:
 1. Current Season Assessment
 2. Comparison with Previous Year
 3. Prediction for Next 3 Months
 4. Recommended Actions for Farmers
 5. Water Conservation Tips
-
-Format as clear, actionable advice for rural farmers.
 `;
 
         return this.callGemini(prompt, stateCode, language);
@@ -147,11 +157,16 @@ Format as clear, actionable advice for rural farmers.
      */
     async generatePolicyRecommendations(multiStateData, language = 'en') {
         const prompt = `
-Based on groundwater data from multiple states in India, provide policy recommendations.
+Provide authoritative policy recommendations based on groundwater data.
 Language: ${this.getLanguageName(language)}
 
 Regional Summary:
 ${JSON.stringify(multiStateData, null, 2)}
+
+Directives:
+- Be concise and professional.
+- Avoid meta-commentary about the data source.
+- Focus on practical, implementable solutions.
 
 Provide recommendations for:
 1. Water allocation priorities
@@ -159,8 +174,6 @@ Provide recommendations for:
 3. Crop planning suggestions
 4. Community action plans
 5. Government policy suggestions
-
-Focus on practical, implementable solutions.
 `;
 
         return this.callGemini(prompt, 'NATIONAL', language);
@@ -187,7 +200,10 @@ Focus on practical, implementable solutions.
             return this.parseInsightResponse(stateCode, content, language);
 
         } catch (error) {
-            logger.error('Gemini API error:', error.message);
+            logger.error(`Gemini API error: ${error.message}`);
+            if (error.response) {
+                logger.error(`Gemini response data: ${JSON.stringify(error.response.data)}`);
+            }
 
             // Fallback to OpenRouter
             if (this.openRouterKey) {
@@ -209,11 +225,10 @@ Focus on practical, implementable solutions.
 
     buildInsightPrompt(stateCode, data, language) {
         return `
-You are an expert water resource management advisor in India.
-Analyze the following groundwater data and provide actionable insights.
+You are an expert water resource management advisor.
+Analyze the groundwater data for ${stateCode} and provide actionable insights.
 Respond in ${this.getLanguageName(language)}.
 
-State: ${stateCode}
 Data Summary:
 - Total DWLR Stations: ${data.totalStations || 'N/A'}
 - Critical Level Stations: ${data.criticalStations || 'N/A'}
@@ -221,14 +236,18 @@ Data Summary:
 - Trend: ${data.trend || 'N/A'}
 - Recent Rainfall: ${data.rainfall || 'N/A'} mm
 
+Directives:
+- Speak directly and with authority.
+- Do not mention "provided data" or "context".
+- State the risk level clearly.
+- Keep language simple for rural farmers.
+
 Provide:
 1. Overall Assessment (2-3 sentences)
 2. Risk Level (LOW/MODERATE/HIGH/CRITICAL)
 3. Top 3 Recommendations for farmers
 4. Water conservation tips
 5. Predicted outlook for next month
-
-Keep language simple for rural farmers.
 `;
     }
 
@@ -388,7 +407,10 @@ When citing sources, integrate them naturally (e.g., "As seen in the CGWB 2023 r
             };
 
         } catch (error) {
-            logger.error('Policy agent chat error:', error.message);
+            logger.error(`Policy agent chat error: ${error.message}`);
+            if (error.response) {
+                logger.error(`Gemini response data: ${JSON.stringify(error.response.data)}`);
+            }
 
             // Fallback to OpenRouter
             if (this.openRouterKey) {
@@ -530,7 +552,10 @@ When providing analysis:
             };
 
         } catch (error) {
-            logger.error('Research agent chat error:', error.message);
+            logger.error(`Research agent chat error: ${error.message}`);
+            if (error.response) {
+                logger.error(`Gemini response data: ${JSON.stringify(error.response.data)}`);
+            }
 
             // Fallback to OpenRouter
             if (this.openRouterKey) {

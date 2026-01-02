@@ -72,6 +72,28 @@ export const resolvers = {
         }
     },
 
+    seasonalReport: async ({ stateCode, language = 'en' }) => {
+        try {
+            const data = await waterController.getStateData(stateCode);
+            return await geminiService.generateSeasonalReport(stateCode, data, language);
+        } catch (error) {
+            logger.error('Error generating seasonal report:', error);
+            throw error;
+        }
+    },
+
+    policyRecommendations: async ({ stateCode, language = 'en' }) => {
+        try {
+            // For policy, we might want multi-state data if stateCode is 'NATIONAL'
+            // But for now, let's stick to single state or aggregate
+            const data = await waterController.getStateData(stateCode);
+            return await geminiService.generatePolicyRecommendations(data, language);
+        } catch (error) {
+            logger.error('Error generating policy recommendations:', error);
+            throw error;
+        }
+    },
+
     // Alerts
     alerts: async ({ userId }) => {
         return await alertController.getAlerts(userId);
@@ -124,6 +146,28 @@ export const resolvers = {
     },
 
     // ============ RESEARCHER QUERIES ============
+
+    // ============ RESEARCHER QUERIES ============
+
+    dataset: async ({ states, districts, dateFrom, dateTo, limit }) => {
+        const data = await researchController.getDataset({ states, districts, dateFrom, dateTo, limit });
+
+        // Handle null/undefined/empty data
+        if (!data || !Array.isArray(data) || data.length === 0) {
+            return [];
+        }
+
+        // Map to WaterReading type
+        return data.map(r => ({
+            id: r.id || `${r.stationCode}_${Date.now()}`,
+            stationCode: r.stationCode || '',
+            stationName: r.stationName || '',
+            level: r.level || 0,
+            unit: r.unit || 'm',
+            timestamp: r.timestamp instanceof Date ? r.timestamp.toISOString() : String(r.timestamp || ''),
+            source: r.source || 'GROUNDWATER'
+        }));
+    },
 
     dataStats: async ({ states, dateFrom, dateTo }) => {
         return await researchController.getDataStats({ states, dateFrom, dateTo });

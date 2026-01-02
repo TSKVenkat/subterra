@@ -319,6 +319,19 @@ export const schema = buildSchema(`
     uniqueStates: Int!
     dateRange: DateRange
     levelStats: LevelStats
+    trendData: [TrendPoint!]!
+    districtStats: [DistrictStat!]!
+  }
+
+  type TrendPoint {
+    date: String!
+    level: Float!
+  }
+
+  type DistrictStat {
+    district: String!
+    avgLevel: Float!
+    stationCount: Int!
   }
 
   type DateRange {
@@ -385,6 +398,8 @@ export const schema = buildSchema(`
     
     # Insights
     insight(stateCode: String!, language: String): AIInsight
+    seasonalReport(stateCode: String!, language: String): AIInsight
+    policyRecommendations(stateCode: String!, language: String): AIInsight
     
     # Alerts
     alerts(userId: ID!): [Alert!]!
@@ -410,6 +425,7 @@ export const schema = buildSchema(`
     bulkAlertTracking(alertId: ID!): BulkAlertTracking
 
     # Researcher Queries
+    dataset(states: [String!], districts: [String!], dateFrom: String, dateTo: String, limit: Int): [WaterReading!]!
     dataStats(states: [String!], dateFrom: String, dateTo: String): DataStats!
     correlations(state: String): Correlations!
     anomalies(state: String, threshold: Float): [Anomaly!]!

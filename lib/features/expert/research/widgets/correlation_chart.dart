@@ -4,18 +4,18 @@ import 'package:subterra/data/services/expert_service.dart';
 /// Correlation Chart Widget
 class CorrelationChart extends StatelessWidget {
   final ExpertService expertService;
-  final String? state;
+  final String? stateCode;
 
   const CorrelationChart({
     super.key,
     required this.expertService,
-    this.state,
+    this.stateCode,
   });
 
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<Map<String, dynamic>>(
-      future: expertService.getCorrelations(state),
+      future: expertService.getCorrelations(stateCode),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());

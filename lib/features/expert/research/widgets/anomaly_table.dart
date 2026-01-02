@@ -4,15 +4,19 @@ import 'package:subterra/data/services/expert_service.dart';
 /// Anomaly Table Widget - Display detected anomalies
 class AnomalyTable extends StatefulWidget {
   final ExpertService expertService;
+  final String? stateCode;
 
-  const AnomalyTable({super.key, required this.expertService});
+  const AnomalyTable({
+    super.key, 
+    required this.expertService,
+    this.stateCode,
+  });
 
   @override
   State<AnomalyTable> createState() => _AnomalyTableState();
 }
 
 class _AnomalyTableState extends State<AnomalyTable> {
-  String? _selectedState;
   double _threshold = 2.5;
 
   @override
@@ -25,24 +29,16 @@ class _AnomalyTableState extends State<AnomalyTable> {
           // Controls
           Row(
             children: [
-              // State filter
-              SizedBox(
-                width: 200,
-                child: DropdownButtonFormField<String>(
-                  value: _selectedState,
-                  decoration: const InputDecoration(
-                    labelText: 'Filter by State',
-                    border: OutlineInputBorder(),
-                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  ),
-                  items: [
-                    const DropdownMenuItem(value: null, child: Text('All States')),
-                    ...['Karnataka', 'Tamil Nadu', 'Maharashtra', 'Gujarat', 'Rajasthan']
-                        .map((s) => DropdownMenuItem(value: s, child: Text(s))),
-                  ],
-                  onChanged: (value) => setState(() => _selectedState = value),
+              // Active Filter Display
+              if (widget.stateCode != null) ...[
+                Chip(
+                  label: Text('State: ${widget.stateCode}'),
+                  backgroundColor: Colors.teal.shade50,
+                  labelStyle: TextStyle(color: Colors.teal.shade800, fontWeight: FontWeight.bold),
+                  side: BorderSide.none,
                 ),
-              ),
+                const SizedBox(width: 24),
+              ],
               const SizedBox(width: 24),
               // Threshold slider
               Text('Threshold: ${_threshold.toStringAsFixed(1)}σ'),
@@ -71,7 +67,7 @@ class _AnomalyTableState extends State<AnomalyTable> {
             child: Card(
               child: FutureBuilder<List<Map<String, dynamic>>>(
                 future: widget.expertService.getAnomalies(
-                  state: _selectedState,
+                  state: widget.stateCode,
                   threshold: _threshold,
                 ),
                 builder: (context, snapshot) {

@@ -208,23 +208,34 @@ class PredictionsQuery {
 /// AI Insight provider
 final insightProvider = FutureProvider.family<AIInsight, InsightQuery>((ref, query) async {
   final repository = ref.watch(waterRepositoryProvider);
-  return repository.getInsight(query.stateCode, language: query.language);
+  
+  switch (query.type) {
+    case 'seasonal':
+      return repository.getSeasonalReport(query.stateCode, language: query.language);
+    case 'policy':
+      return repository.getPolicyRecommendations(query.stateCode, language: query.language);
+    case 'state':
+    default:
+      return repository.getInsight(query.stateCode, language: query.language);
+  }
 });
 
 class InsightQuery {
   final String stateCode;
   final String language;
+  final String type; // 'state', 'seasonal', 'policy'
 
-  InsightQuery(this.stateCode, {this.language = 'en'});
+  InsightQuery(this.stateCode, {this.language = 'en', this.type = 'state'});
 
   @override
   bool operator ==(Object other) =>
       other is InsightQuery &&
       other.stateCode == stateCode &&
-      other.language == language;
+      other.language == language &&
+      other.type == type;
 
   @override
-  int get hashCode => Object.hash(stateCode, language);
+  int get hashCode => Object.hash(stateCode, language, type);
 }
 
 /// Selected state insight
