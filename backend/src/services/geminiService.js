@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { logger } from '../utils/logger.js';
 
-const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent';
+const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent';
 
 /**
  * Gemini API Service for AI-powered insights
@@ -243,8 +243,22 @@ Keep language simple for rural farmers.
             };
         }
 
+        // Query RAG for relevant document context
+        let ragContext = '';
+        const toolsCalled = [];
+        try {
+            const ragResults = await this.queryRAG(message);
+            if (ragResults && ragResults.length > 0) {
+                ragContext = '\n\n### Relevant Document Excerpts:\n' +
+                    ragResults.map((r, i) => `[${i + 1}] From "${r.source}" (Page ${r.page}):\n${r.content}`).join('\n\n');
+                toolsCalled.push('RAG_SEARCH');
+            }
+        } catch (ragError) {
+            logger.warn('RAG query failed, proceeding without document context:', ragError.message);
+        }
+
         const systemPrompt = `You are SubterraGPT, an AI assistant for water resource policy makers in India.
-You have access to real-time groundwater data, scenario simulations, and alert systems.
+You have access to real-time groundwater data, scenario simulations, alert systems, and uploaded policy documents.
 Current context: State: ${context.state || 'All India'}, Region: ${context.regionCode || 'National'}
 
 When users ask about:
@@ -252,7 +266,9 @@ When users ask about:
 - Predictions: Explain trends and forecasts
 - Simulations: Describe scenario outcomes
 - Alerts: List active alerts and recommendations
+- Documents/Reports: Reference the provided document excerpts
 
+If document excerpts are provided, cite them in your response with [1], [2] etc.
 Be concise, data-driven, and provide actionable insights.
 If you don't have specific data, say so clearly.`;
 
@@ -263,7 +279,7 @@ If you don't have specific data, say so clearly.`;
                     contents: [
                         { role: 'user', parts: [{ text: systemPrompt }] },
                         { role: 'model', parts: [{ text: 'Understood. I am SubterraGPT, ready to assist with water resource management. How can I help you today?' }] },
-                        { role: 'user', parts: [{ text: this.buildContextualMessage(message, context) }] }
+                        { role: 'user', parts: [{ text: this.buildContextualMessage(message, context, ragContext) }] }
                     ],
                     generationConfig: {
                         temperature: 0.7,
@@ -280,7 +296,7 @@ If you don't have specific data, say so clearly.`;
 
             return {
                 response: content,
-                toolsCalled: [],
+                toolsCalled,
                 error: false
             };
 
@@ -288,13 +304,31 @@ If you don't have specific data, say so clearly.`;
             logger.error('Policy agent chat error:', error.message);
             return {
                 response: `I encountered an error processing your request: ${error.message}. Please try again.`,
-                toolsCalled: [],
+                toolsCalled,
                 error: true
             };
         }
     }
 
-    buildContextualMessage(message, context) {
+    /**
+     * Query RAG service for relevant document chunks
+     */
+    async queryRAG(query, topK = 3) {
+        const ragUrl = process.env.RAG_SERVICE_URL || 'http://localhost:8001';
+        try {
+            const response = await this.axiosInstance.post(`${ragUrl}/query`, {
+                query,
+                top_k: topK
+            }, { timeout: 5000 });
+
+            return response.data?.results || [];
+        } catch (error) {
+            logger.warn('RAG service unavailable:', error.message);
+            return [];
+        }
+    }
+
+    buildContextualMessage(message, context, ragContext = '') {
         let contextInfo = '';
 
         if (context.regionStats) {
@@ -305,6 +339,6 @@ If you don't have specific data, say so clearly.`;
             contextInfo += `\nRecent Alerts: ${context.recentAlerts.length} active`;
         }
 
-        return `${contextInfo}\n\nUser Question: ${message}`;
+        return `${contextInfo}${ragContext}\n\nUser Question: ${message}`;
     }
 }
