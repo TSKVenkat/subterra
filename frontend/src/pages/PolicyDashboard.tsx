@@ -109,6 +109,8 @@ function HeatmapSection({ stateCode }: { stateCode: string }) {
     const { data: heatmapData, isLoading } = useHeatmapData(stateCode);
     const { data: regionStats } = useRegionStats('STATE', stateCode);
     const { data: districtComparison } = useDistrictComparison(stateCode);
+    const [viewMode, setViewMode] = useState<'map' | 'grid'>('map');
+    const [selectedStation, setSelectedStation] = useState<any>(null);
 
     if (isLoading) {
         return <LoadingState />;
@@ -152,7 +154,18 @@ function HeatmapSection({ stateCode }: { stateCode: string }) {
                                         <span className="text-xs font-bold text-secondary w-5">#{i + 1}</span>
                                         <span className="text-sm font-medium truncate">{d.name}</span>
                                     </div>
-                                    <span className="text-sm font-semibold">{d.avgLevel?.toFixed(1)}m</span>
+                                    <div className="flex items-center gap-2">
+                                        <div className="w-16 h-2 bg-gray-200 rounded-full overflow-hidden">
+                                            <div
+                                                className="h-full rounded-full"
+                                                style={{
+                                                    width: `${Math.min(100, Math.abs(d.avgLevel || 0) * 5)}%`,
+                                                    backgroundColor: getIntensityColor(d.riskScore / 100 || 0.5)
+                                                }}
+                                            />
+                                        </div>
+                                        <span className="text-sm font-semibold w-12 text-right">{d.avgLevel?.toFixed(1)}m</span>
+                                    </div>
                                 </div>
                             ))}
                         </div>
@@ -162,62 +175,146 @@ function HeatmapSection({ stateCode }: { stateCode: string }) {
                 </div>
             </div>
 
-            {/* Map */}
-            <div className="lg:col-span-2 card p-4" style={{ height: '500px' }}>
-                <h3 className="font-semibold mb-4">Risk Heatmap</h3>
-                <div style={{ height: 'calc(100% - 40px)' }}>
-                    <MapContainer
-                        center={[20.5937, 78.9629]}
-                        zoom={5}
-                        style={{ height: '100%', width: '100%', borderRadius: '8px' }}
-                    >
-                        <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-                        {heatmapData?.map((point: any, i: number) => (
-                            <CircleMarker
-                                key={i}
-                                center={[point.lat, point.lng]}
-                                radius={Math.max(8, point.intensity * 15)}
-                                pathOptions={{
-                                    fillColor: getIntensityColor(point.intensity),
-                                    fillOpacity: 0.7,
-                                    color: getIntensityColor(point.intensity),
-                                    weight: 1,
-                                }}
-                            >
-                                <Popup>
-                                    <div>
-                                        <strong>{point.district}</strong>
-                                        <p>Level: {point.level?.toFixed(1)}m</p>
-                                        <p>Station: {point.stationCode}</p>
-                                    </div>
-                                </Popup>
-                            </CircleMarker>
-                        ))}
-                    </MapContainer>
+            {/* Map/Grid View */}
+            <div className="lg:col-span-2 card p-4" style={{ height: '550px' }}>
+                {/* View Toggle */}
+                <div className="flex items-center justify-between mb-4">
+                    <h3 className="font-semibold">Risk Heatmap</h3>
+                    <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-1">
+                        <button
+                            onClick={() => setViewMode('map')}
+                            className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all ${viewMode === 'map' ? 'bg-white shadow text-primary' : 'text-secondary'}`}
+                        >
+                            <MapIcon size={16} className="inline mr-1" /> Map
+                        </button>
+                        <button
+                            onClick={() => setViewMode('grid')}
+                            className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all ${viewMode === 'grid' ? 'bg-white shadow text-primary' : 'text-secondary'}`}
+                        >
+                            <svg className="inline w-4 h-4 mr-1" fill="currentColor" viewBox="0 0 20 20"><path d="M5 3a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2V5a2 2 0 00-2-2H5zM5 11a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2v-2a2 2 0 00-2-2H5zM11 5a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V5zM11 13a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg> Grid
+                        </button>
+                    </div>
                 </div>
+
+                {/* Station count badge */}
+                <div className="absolute top-16 right-8 z-10 bg-white px-3 py-1.5 rounded-lg shadow-md text-sm">
+                    <span className="text-primary font-semibold">{heatmapData?.length || 0}</span> stations
+                </div>
+
+                {viewMode === 'map' ? (
+                    <div style={{ height: 'calc(100% - 60px)' }} className="relative">
+                        <MapContainer
+                            center={[20.5937, 78.9629]}
+                            zoom={5}
+                            style={{ height: '100%', width: '100%', borderRadius: '8px' }}
+                        >
+                            <TileLayer url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png" />
+                            {heatmapData?.map((point: any, i: number) => (
+                                <CircleMarker
+                                    key={i}
+                                    center={[point.lat, point.lng]}
+                                    radius={10}
+                                    pathOptions={{
+                                        fillColor: getIntensityColor(point.intensity),
+                                        fillOpacity: 0.8,
+                                        color: 'white',
+                                        weight: 2,
+                                    }}
+                                    eventHandlers={{
+                                        click: () => setSelectedStation(point)
+                                    }}
+                                >
+                                    <Popup>
+                                        <div className="text-center">
+                                            <strong>{point.stationCode}</strong>
+                                            <p className="text-xs">{point.district}</p>
+                                            <p className="font-semibold" style={{ color: getIntensityColor(point.intensity) }}>{point.level?.toFixed(1)}m</p>
+                                        </div>
+                                    </Popup>
+                                </CircleMarker>
+                            ))}
+                        </MapContainer>
+
+                        {/* Legend */}
+                        <div className="absolute bottom-4 left-4 z-[400] bg-white p-3 rounded-lg shadow-lg">
+                            <p className="text-xs font-semibold mb-2">Water Level Status</p>
+                            <div className="space-y-1">
+                                <LegendItem color="#22C55E" label="Safe (<5m)" />
+                                <LegendItem color="#EAB308" label="Moderate (5-10m)" />
+                                <LegendItem color="#F97316" label="Warning (10-15m)" />
+                                <LegendItem color="#EF4444" label="Critical (>15m)" />
+                            </div>
+                        </div>
+                    </div>
+                ) : (
+                    <div style={{ height: 'calc(100% - 60px)' }} className="overflow-auto">
+                        <div className="grid grid-cols-6 sm:grid-cols-8 md:grid-cols-10 gap-2 p-2">
+                            {heatmapData?.map((point: any, i: number) => (
+                                <div
+                                    key={i}
+                                    onClick={() => setSelectedStation(point)}
+                                    className="aspect-square rounded-lg flex items-center justify-center cursor-pointer hover:opacity-80 transition-opacity shadow-sm"
+                                    style={{ backgroundColor: getIntensityColor(point.intensity) }}
+                                    title={`${point.district} - ${point.stationCode}: ${point.level?.toFixed(1)}m`}
+                                >
+                                    <span className="text-white text-xs font-bold">{point.level?.toFixed(0)}</span>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {/* Selected Station Card */}
+                {selectedStation && (
+                    <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-[500] bg-white p-4 rounded-xl shadow-xl flex items-center gap-4 min-w-[300px]">
+                        <div className="w-12 h-12 rounded-full flex items-center justify-center" style={{ backgroundColor: `${getIntensityColor(selectedStation.intensity)}20` }}>
+                            <svg className="w-7 h-7" fill={getIntensityColor(selectedStation.intensity)} viewBox="0 0 20 20"><path d="M10 2a6 6 0 00-6 6c0 1.09.27 2.13.75 3.03l5.25 8.47 5.25-8.47c.48-.9.75-1.94.75-3.03a6 6 0 00-6-6z" /></svg>
+                        </div>
+                        <div className="flex-1">
+                            <p className="font-semibold">{selectedStation.stationCode}</p>
+                            <p className="text-sm text-secondary">{selectedStation.district}</p>
+                        </div>
+                        <div className="text-right">
+                            <p className="text-xl font-bold" style={{ color: getIntensityColor(selectedStation.intensity) }}>
+                                {selectedStation.level?.toFixed(1)}m
+                            </p>
+                            <p className="text-xs text-secondary">Water Level</p>
+                        </div>
+                        <button onClick={() => setSelectedStation(null)} className="ml-2 text-gray-400 hover:text-gray-600">
+                            <X size={18} />
+                        </button>
+                    </div>
+                )}
             </div>
+        </div>
+    );
+}
+
+function LegendItem({ color, label }: { color: string; label: string }) {
+    return (
+        <div className="flex items-center gap-2">
+            <div className="w-3 h-3 rounded-full" style={{ backgroundColor: color }} />
+            <span className="text-[10px]">{label}</span>
         </div>
     );
 }
 
 function SimulatorSection({ stateCode }: { stateCode: string }) {
     const runScenario = useRunScenario();
-    const [interventions, setInterventions] = useState<string[]>([]);
+    const [extractionReduction, setExtractionReduction] = useState(0);
+    const [rechargeIncrease, setRechargeIncrease] = useState(0);
+    const [cropWaterReduction, setCropWaterReduction] = useState(0);
     const [horizonMonths, setHorizonMonths] = useState(12);
     const [result, setResult] = useState<any>(null);
-
-    const interventionOptions = [
-        'Rainwater Harvesting',
-        'Check Dams',
-        'Recharge Wells',
-        'Reduce Agricultural Extraction',
-        'Pipeline Infrastructure',
-    ];
 
     const handleRun = async () => {
         const res = await runScenario.mutateAsync({
             regionCode: stateCode,
-            interventions,
+            interventions: {
+                extractionReduction,
+                rechargeIncrease,
+                cropWaterReduction
+            },
             horizonMonths,
         });
 
@@ -235,99 +332,228 @@ function SimulatorSection({ stateCode }: { stateCode: string }) {
             baselineLevel,
             projectedLevel,
             impactPercentage: res.impact?.percentImprovement || 0,
+            sustainabilityScore: res.impact?.sustainabilityScore || 0,
+            levelChange: res.impact?.levelChange || 0,
+            message: res.impact?.message || '',
             timelineMonths: horizonMonths,
-            recommendations: res.impact?.message ? [res.impact.message] : []
         });
     };
 
-    return (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="card p-6">
-                <h3 className="font-semibold mb-4">Configure Scenario</h3>
+    // Prepare chart data
+    const chartData = result ? (result.baseline || []).map((b: any, i: number) => ({
+        day: i + 1,
+        baseline: b.predictedLevel,
+        scenario: result.scenario?.[i]?.predictedLevel || b.predictedLevel
+    })) : [];
 
-                <div className="mb-4">
-                    <label className="block text-sm font-medium mb-2">Interventions</label>
-                    <div className="flex flex-wrap gap-2">
-                        {interventionOptions.map((opt) => (
+    return (
+        <div className="flex gap-6">
+            {/* Controls Panel */}
+            <div className="w-80 card p-6 shrink-0">
+                <h3 className="font-semibold mb-1">Intervention Parameters</h3>
+                <p className="text-xs text-secondary mb-6">Adjust parameters to simulate policy interventions</p>
+
+                <SliderControl
+                    label="Extraction Reduction"
+                    value={extractionReduction}
+                    onChange={setExtractionReduction}
+                    description="Reduce groundwater extraction"
+                />
+
+                <SliderControl
+                    label="Recharge Increase"
+                    value={rechargeIncrease}
+                    onChange={setRechargeIncrease}
+                    description="Rainwater harvesting structures"
+                />
+
+                <SliderControl
+                    label="Crop Water Reduction"
+                    value={cropWaterReduction}
+                    onChange={setCropWaterReduction}
+                    description="Shift to less water-intensive crops"
+                />
+
+                <div className="mb-6">
+                    <p className="text-sm font-medium mb-2">Forecast Horizon</p>
+                    <div className="flex gap-2">
+                        {[6, 12, 24].map(months => (
                             <button
-                                key={opt}
-                                onClick={() => setInterventions(prev =>
-                                    prev.includes(opt) ? prev.filter(i => i !== opt) : [...prev, opt]
-                                )}
-                                className={`chip ${interventions.includes(opt) ? 'active' : ''}`}
+                                key={months}
+                                onClick={() => setHorizonMonths(months)}
+                                className={`flex-1 py-2 rounded-lg text-sm font-medium transition-all ${horizonMonths === months ? 'bg-primary text-white' : 'bg-gray-100 text-secondary hover:bg-gray-200'}`}
                             >
-                                {opt}
+                                {months === 6 ? '6m' : months === 12 ? '1yr' : '2yr'}
                             </button>
                         ))}
                     </div>
                 </div>
 
-                <div className="mb-6">
-                    <label className="block text-sm font-medium mb-2">Timeline (months)</label>
-                    <input
-                        type="range"
-                        min={6}
-                        max={36}
-                        value={horizonMonths}
-                        onChange={(e) => setHorizonMonths(Number(e.target.value))}
-                        className="w-full"
-                    />
-                    <p className="text-sm text-secondary mt-1">{horizonMonths} months</p>
-                </div>
-
                 <button
                     onClick={handleRun}
-                    disabled={runScenario.isPending || interventions.length === 0}
+                    disabled={runScenario.isPending}
                     className="btn btn-primary w-full"
                 >
-                    {runScenario.isPending ? <Loader2 className="animate-spin" /> : 'Run Simulation'}
+                    {runScenario.isPending ? <Loader2 className="animate-spin" /> : '▶ Run Simulation'}
                 </button>
             </div>
 
-            <div className="card p-6">
-                <h3 className="font-semibold mb-4">Results</h3>
-
+            {/* Results Panel */}
+            <div className="flex-1 card p-6">
                 {result ? (
-                    <div className="space-y-4">
-                        <div className="grid grid-cols-2 gap-4">
-                            <div className="p-4 bg-gray-50 rounded-lg text-center">
-                                <p className="text-xs text-secondary">Baseline Level</p>
-                                <p className="text-2xl font-bold">{result.baselineLevel?.toFixed(1)}m</p>
-                            </div>
-                            <div className="p-4 bg-safe/10 rounded-lg text-center">
-                                <p className="text-xs text-secondary">Projected Level</p>
-                                <p className="text-2xl font-bold text-safe">{result.projectedLevel?.toFixed(1)}m</p>
-                            </div>
+                    <div className="h-full flex flex-col">
+                        {/* Header */}
+                        <div className="flex items-center justify-between mb-4">
+                            <h3 className="font-semibold">Simulation Results</h3>
+                            <span className="text-xs text-secondary">Generated: {new Date(result.generatedAt).toLocaleString()}</span>
                         </div>
 
-                        <div className="p-4 bg-primary/10 rounded-lg">
-                            <p className="text-sm font-medium">Impact</p>
-                            <p className="text-3xl font-bold text-primary">{result.impactPercentage?.toFixed(1)}%</p>
-                            <p className="text-xs text-secondary">improvement over {result.timelineMonths} months</p>
+                        {/* Impact Cards */}
+                        <div className="grid grid-cols-3 gap-4 mb-4">
+                            <ImpactCard
+                                title="Level Change"
+                                value={`${result.levelChange > 0 ? '+' : ''}${result.levelChange?.toFixed(2)}m`}
+                                icon={<TrendingUp size={18} />}
+                                color={result.levelChange > 0 ? '#22C55E' : '#EF4444'}
+                            />
+                            <ImpactCard
+                                title="Improvement"
+                                value={`${result.impactPercentage?.toFixed(1)}%`}
+                                icon={<TrendingUp size={18} />}
+                                color="#3B82F6"
+                            />
+                            <ImpactCard
+                                title="Sustainability"
+                                value={`${result.sustainabilityScore}/100`}
+                                icon={<svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path d="M13 7H7v6h6V7z" /><path fillRule="evenodd" d="M7 2a1 1 0 012 0v1h2V2a1 1 0 112 0v1h2a2 2 0 012 2v2h1a1 1 0 110 2h-1v2h1a1 1 0 110 2h-1v2a2 2 0 01-2 2h-2v1a1 1 0 11-2 0v-1H9v1a1 1 0 11-2 0v-1H5a2 2 0 01-2-2v-2H2a1 1 0 110-2h1V9H2a1 1 0 010-2h1V5a2 2 0 012-2h2V2zM5 5h10v10H5V5z" clipRule="evenodd" /></svg>}
+                                color="#14B8A6"
+                            />
                         </div>
 
-                        {result.recommendations?.length > 0 && (
-                            <div>
-                                <p className="text-sm font-medium mb-2">Recommendations</p>
-                                <ul className="text-sm space-y-1">
-                                    {result.recommendations.map((r: string, i: number) => (
-                                        <li key={i} className="flex items-start gap-2">
-                                            <span className="text-primary">•</span>
-                                            {r}
-                                        </li>
-                                    ))}
-                                </ul>
+                        {/* Message Banner */}
+                        {result.message && (
+                            <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-4 flex items-start gap-3">
+                                <svg className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" /></svg>
+                                <p className="text-sm text-blue-800">{result.message}</p>
                             </div>
                         )}
+
+                        {/* Comparison Chart */}
+                        <div className="flex-1 border rounded-lg p-4">
+                            <div className="flex items-center justify-between mb-4">
+                                <p className="text-sm font-medium">Baseline vs Scenario Comparison</p>
+                                <div className="flex items-center gap-4 text-xs">
+                                    <span className="flex items-center gap-1"><span className="w-3 h-0.5 bg-blue-500" /> Baseline</span>
+                                    <span className="flex items-center gap-1"><span className="w-3 h-0.5 bg-green-500" /> With Intervention</span>
+                                </div>
+                            </div>
+                            {chartData.length > 0 ? (
+                                <div style={{ height: '200px' }}>
+                                    <ComparisonChart data={chartData} />
+                                </div>
+                            ) : (
+                                <p className="text-center text-secondary py-8">No chart data available</p>
+                            )}
+                        </div>
+
+                        {/* Stats Row */}
+                        <div className="grid grid-cols-4 gap-3 mt-4">
+                            <StatCard label="Baseline Avg" value={`${(chartData.reduce((a: number, b: any) => a + (b.baseline || 0), 0) / Math.max(1, chartData.length)).toFixed(2)}m`} color="#3B82F6" />
+                            <StatCard label="Scenario Avg" value={`${(chartData.reduce((a: number, b: any) => a + (b.scenario || 0), 0) / Math.max(1, chartData.length)).toFixed(2)}m`} color="#22C55E" />
+                            <StatCard label="Peak Improvement" value={`${Math.max(...chartData.map((d: any) => (d.scenario || 0) - (d.baseline || 0))).toFixed(2)}m`} color="#14B8A6" />
+                            <StatCard label="Data Points" value={`${chartData.length}`} color="#F97316" />
+                        </div>
                     </div>
                 ) : (
-                    <div className="text-center py-12 text-secondary">
-                        <FlaskConical size={48} className="mx-auto mb-4 opacity-40" />
-                        <p>Select interventions and run simulation</p>
+                    <div className="h-full flex flex-col items-center justify-center text-secondary">
+                        <FlaskConical size={64} className="opacity-30 mb-4" />
+                        <p>Configure scenario parameters and run simulation</p>
                     </div>
                 )}
             </div>
         </div>
+    );
+}
+
+function SliderControl({ label, value, onChange, description }: { label: string; value: number; onChange: (v: number) => void; description: string }) {
+    return (
+        <div className="mb-5">
+            <div className="flex items-center justify-between mb-1">
+                <span className="text-sm font-medium">{label}</span>
+                <span className="text-sm font-bold text-primary">{value}%</span>
+            </div>
+            <p className="text-[10px] text-secondary mb-2">{description}</p>
+            <input
+                type="range"
+                min={0}
+                max={50}
+                step={5}
+                value={value}
+                onChange={(e) => onChange(Number(e.target.value))}
+                className="w-full h-1 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-primary"
+            />
+        </div>
+    );
+}
+
+function ImpactCard({ title, value, icon, color }: { title: string; value: string; icon: React.ReactNode; color: string }) {
+    return (
+        <div className="p-4 rounded-lg" style={{ backgroundColor: `${color}15`, border: `1px solid ${color}30` }}>
+            <div style={{ color }}>{icon}</div>
+            <p className="text-xs text-secondary mt-2">{title}</p>
+            <p className="text-xl font-bold" style={{ color }}>{value}</p>
+        </div>
+    );
+}
+
+function StatCard({ label, value, color }: { label: string; value: string; color: string }) {
+    return (
+        <div className="p-3 rounded-lg text-center" style={{ backgroundColor: `${color}08`, border: `1px solid ${color}20` }}>
+            <p className="text-[10px] text-secondary">{label}</p>
+            <p className="text-sm font-bold" style={{ color }}>{value}</p>
+        </div>
+    );
+}
+
+function ComparisonChart({ data }: { data: any[] }) {
+    // Simple SVG line chart
+    if (data.length === 0) return null;
+
+    const values = [...data.map(d => d.baseline), ...data.map(d => d.scenario)].filter(v => v != null);
+    const minY = Math.min(...values) - 2;
+    const maxY = Math.max(...values) + 2;
+    const range = maxY - minY || 1;
+
+    const width = 100;
+    const height = 100;
+
+    const baselinePath = data.map((d, i) => {
+        const x = (i / (data.length - 1)) * width;
+        const y = height - ((d.baseline - minY) / range) * height;
+        return `${i === 0 ? 'M' : 'L'} ${x} ${y}`;
+    }).join(' ');
+
+    const scenarioPath = data.map((d, i) => {
+        const x = (i / (data.length - 1)) * width;
+        const y = height - ((d.scenario - minY) / range) * height;
+        return `${i === 0 ? 'M' : 'L'} ${x} ${y}`;
+    }).join(' ');
+
+    return (
+        <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-full" preserveAspectRatio="none">
+            {/* Grid lines */}
+            {[0, 25, 50, 75, 100].map(y => (
+                <line key={y} x1="0" y1={y} x2="100" y2={y} stroke="#E5E7EB" strokeWidth="0.5" />
+            ))}
+            {/* Baseline area */}
+            <path d={`${baselinePath} L 100 100 L 0 100 Z`} fill="#3B82F620" />
+            {/* Scenario area */}
+            <path d={`${scenarioPath} L 100 100 L 0 100 Z`} fill="#22C55E20" />
+            {/* Baseline line */}
+            <path d={baselinePath} fill="none" stroke="#3B82F6" strokeWidth="1.5" />
+            {/* Scenario line */}
+            <path d={scenarioPath} fill="none" stroke="#22C55E" strokeWidth="1.5" />
+        </svg>
     );
 }
 
