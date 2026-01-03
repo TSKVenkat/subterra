@@ -223,7 +223,7 @@ export const queries = {
   `,
 
   getReports: `
-    query GetReports($state: String, $status: String, $userId: String) {
+    query GetReports($state: String, $status: ReportStatus, $userId: ID) {
       reports(state: $state, status: $status, userId: $userId) {
         id
         userId

@@ -79,7 +79,7 @@ export interface UserReport {
     };
     state: string;
     district: string;
-    reportType: 'DRY_WELL' | 'LOW_WATER' | 'PUMP_FAILURE' | 'CONTAMINATION' | 'FLOODING' | 'NEW_WELL' | 'OTHER';
+    reportType: 'WELL_DRY' | 'WELL_LOW' | 'WELL_NORMAL' | 'FLOODING' | 'CONTAMINATION' | 'OTHER';
     description?: string;
     photoUrl?: string;
     status: 'PENDING' | 'VERIFIED' | 'RESOLVED' | 'REJECTED';

@@ -23,15 +23,15 @@ export default function ResearchDashboard() {
     const states = Object.keys(STATE_DISTRICT_MAP);
 
     return (
-        <div className="page" style={{ background: '#F5F5F5' }}>
+        <div className="page">
             <div className="flex h-full" style={{ minHeight: 'calc(100vh - 64px)' }}>
                 {/* Side Navigation */}
-                <nav className="w-20 bg-white border-r flex flex-col items-center py-6 gap-2">
+                <nav className="w-20 bg-surface border-r border-border flex flex-col items-center py-6 gap-2">
                     <div className="mb-6">
-                        <div className="w-10 h-10 rounded-full flex items-center justify-center" style={{ background: '#00695C' }}>
+                        <div className="w-10 h-10 rounded-full flex items-center justify-center bg-primary">
                             <span className="text-white font-bold text-sm">S</span>
                         </div>
-                        <p className="text-[8px] text-center mt-1 font-semibold" style={{ color: '#00695C' }}>RESEARCH</p>
+                        <p className="text-[8px] text-center mt-1 font-semibold text-primary">RESEARCH</p>
                     </div>
 
                     {sections.map(({ id, label, icon: Icon }) => (
@@ -39,10 +39,9 @@ export default function ResearchDashboard() {
                             key={id}
                             onClick={() => setActiveSection(id)}
                             className={`w-16 py-3 rounded-lg flex flex-col items-center gap-1 transition-all ${activeSection === id
-                                ? 'text-white'
-                                : 'text-secondary hover:bg-gray-100'
+                                ? 'bg-primary text-white'
+                                : 'text-text-secondary hover:bg-surface-variant'
                                 }`}
-                            style={activeSection === id ? { background: '#00695C' } : {}}
                         >
                             <Icon size={20} />
                             <span className="text-[10px] font-medium">{label}</span>
@@ -53,8 +52,8 @@ export default function ResearchDashboard() {
                 {/* Main Content */}
                 <div className="flex-1 flex flex-col">
                     {/* Top Bar */}
-                    <header className="bg-white px-6 py-4 border-b flex items-center justify-between">
-                        <h1 className="text-xl font-semibold" style={{ color: '#00695C' }}>
+                    <header className="bg-surface px-6 py-4 border-b border-border flex items-center justify-between">
+                        <h1 className="text-xl font-semibold text-primary">
                             {sections.find(s => s.id === activeSection)?.label}
                         </h1>
 
@@ -94,18 +93,7 @@ export default function ResearchDashboard() {
             {/* FAB */}
             <button
                 onClick={() => setIsChatOpen(!isChatOpen)}
-                className="fixed bottom-20 right-4 z-[1000] shadow-lg"
-                style={{
-                    background: '#00695C',
-                    color: 'white',
-                    borderRadius: '24px',
-                    padding: '12px 16px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    border: 'none',
-                    cursor: 'pointer'
-                }}
+                className="fixed bottom-20 right-4 z-[1000] shadow-lg btn btn-primary rounded-full px-4 py-3 flex items-center gap-2 border-none cursor-pointer"
             >
                 {isChatOpen ? <X size={18} /> : <Bot size={18} />}
                 {isChatOpen ? 'Close' : 'Ask AI'}
@@ -139,7 +127,7 @@ function DataExplorerSection({ stateCode }: { stateCode: string }) {
         <div>
             <div className="flex justify-between items-center mb-4">
                 <div className="flex items-center gap-4">
-                    <span className="text-sm text-secondary">Showing {dataset?.length || 0} records</span>
+                    <span className="text-sm text-text-secondary">Showing {dataset?.length || 0} records</span>
                     <select
                         value={limit}
                         onChange={(e) => setLimit(Number(e.target.value))}
@@ -166,7 +154,7 @@ function DataExplorerSection({ stateCode }: { stateCode: string }) {
             <div className="card overflow-hidden">
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm">
-                        <thead className="bg-gray-50">
+                        <thead className="bg-surface-variant">
                             <tr>
                                 <th className="px-4 py-3 text-left font-medium">Station Code</th>
                                 <th className="px-4 py-3 text-left font-medium">Station Name</th>
@@ -177,11 +165,11 @@ function DataExplorerSection({ stateCode }: { stateCode: string }) {
                         </thead>
                         <tbody>
                             {dataset?.map((row, i) => (
-                                <tr key={i} className="border-t hover:bg-gray-50">
+                                <tr key={i} className="border-t border-border hover:bg-surface-variant">
                                     <td className="px-4 py-3 font-mono text-xs">{row.stationCode}</td>
                                     <td className="px-4 py-3">{row.stationName || '-'}</td>
                                     <td className="px-4 py-3 font-medium">{row.level?.toFixed(2)}</td>
-                                    <td className="px-4 py-3 text-secondary">{new Date(row.timestamp).toLocaleString()}</td>
+                                    <td className="px-4 py-3 text-text-secondary">{new Date(row.timestamp).toLocaleString()}</td>
                                     <td className="px-4 py-3"><span className="badge badge-info">{row.source}</span></td>
                                 </tr>
                             ))}
@@ -223,10 +211,9 @@ function AnalyticsSection({ stateCode }: { stateCode: string }) {
                                 return (
                                     <div
                                         key={i}
-                                        className="flex-1 rounded-t transition-all hover:opacity-80"
+                                        className="flex-1 rounded-t transition-all hover:opacity-80 bg-primary"
                                         style={{
                                             height: `${Math.max(5, height)}%`,
-                                            background: '#00695C',
                                         }}
                                         title={`${point.date}: ${(point.level || 0).toFixed(1)}m`}
                                     />
@@ -234,7 +221,7 @@ function AnalyticsSection({ stateCode }: { stateCode: string }) {
                             })}
                         </div>
                     ) : (
-                        <p className="text-center text-secondary py-12">No trend data available</p>
+                        <p className="text-center text-text-secondary py-12">No trend data available</p>
                     )}
                 </div>
 
@@ -249,10 +236,10 @@ function AnalyticsSection({ stateCode }: { stateCode: string }) {
                                 return (
                                     <div key={i} className="flex items-center gap-2">
                                         <span className="text-xs w-24 truncate">{d.district}</span>
-                                        <div className="flex-1 bg-gray-100 rounded-full h-4">
+                                        <div className="flex-1 bg-surface-variant rounded-full h-4">
                                             <div
-                                                className="h-full rounded-full"
-                                                style={{ width: `${width}%`, background: '#00695C' }}
+                                                className="h-full rounded-full bg-primary"
+                                                style={{ width: `${width}%` }}
                                             />
                                         </div>
                                         <span className="text-xs w-12 text-right">{d.stationCount || 0}</span>
@@ -261,7 +248,7 @@ function AnalyticsSection({ stateCode }: { stateCode: string }) {
                             })}
                         </div>
                     ) : (
-                        <p className="text-center text-secondary py-12">No district data</p>
+                        <p className="text-center text-text-secondary py-12">No district data</p>
                     )}
                 </div>
             </div>
@@ -283,7 +270,7 @@ function AnalyticsSection({ stateCode }: { stateCode: string }) {
                                     key={i}
                                     center={[s.location.latitude, s.location.longitude]}
                                     radius={5}
-                                    pathOptions={{ fillColor: '#00695C', fillOpacity: 0.7, color: '#00695C', weight: 1 }}
+                                    pathOptions={{ fillColor: 'var(--color-primary)', fillOpacity: 0.7, color: 'var(--color-primary)', weight: 1 }}
                                 >
                                     <Popup>
                                         <strong>{s.name}</strong>
@@ -300,19 +287,19 @@ function AnalyticsSection({ stateCode }: { stateCode: string }) {
                     <h3 className="font-semibold mb-4">Correlations</h3>
                     {correlations ? (
                         <div className="space-y-3">
-                            <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                            <div className="flex items-center justify-between p-3 bg-surface-variant rounded-lg">
                                 <p className="font-medium text-sm">Level ↔ Rainfall</p>
                                 <p className={`font-bold ${(correlations.level_rainfall || 0) > 0 ? 'text-safe' : 'text-critical'}`}>
                                     {(correlations.level_rainfall || 0).toFixed(3)}
                                 </p>
                             </div>
-                            <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                            <div className="flex items-center justify-between p-3 bg-surface-variant rounded-lg">
                                 <p className="font-medium text-sm">Level ↔ Temperature</p>
                                 <p className={`font-bold ${(correlations.level_temperature || 0) > 0 ? 'text-safe' : 'text-critical'}`}>
                                     {(correlations.level_temperature || 0).toFixed(3)}
                                 </p>
                             </div>
-                            <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                            <div className="flex items-center justify-between p-3 bg-surface-variant rounded-lg">
                                 <p className="font-medium text-sm">Level ↔ Month</p>
                                 <p className={`font-bold ${(correlations.level_month || 0) > 0 ? 'text-safe' : 'text-critical'}`}>
                                     {(correlations.level_month || 0).toFixed(3)}
@@ -320,7 +307,7 @@ function AnalyticsSection({ stateCode }: { stateCode: string }) {
                             </div>
                         </div>
                     ) : (
-                        <p className="text-center text-secondary py-12">No correlation data</p>
+                        <p className="text-center text-text-secondary py-12">No correlation data</p>
                     )}
                 </div>
             </div>
@@ -346,7 +333,7 @@ function AnomaliesSection({ stateCode }: { stateCode: string }) {
                         step={0.5}
                         value={threshold}
                         onChange={(e) => setThreshold(Number(e.target.value))}
-                        className="w-32"
+                        className="w-32 accent-primary"
                     />
                     <span className="text-sm font-mono">{threshold}</span>
                 </div>
@@ -359,7 +346,7 @@ function AnomaliesSection({ stateCode }: { stateCode: string }) {
             <div className="card overflow-hidden">
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm">
-                        <thead className="bg-gray-50">
+                        <thead className="bg-surface-variant">
                             <tr>
                                 <th className="px-4 py-3 text-left font-medium">Station</th>
                                 <th className="px-4 py-3 text-left font-medium">Timestamp</th>
@@ -371,11 +358,11 @@ function AnomaliesSection({ stateCode }: { stateCode: string }) {
                         </thead>
                         <tbody>
                             {anomalies && anomalies.length > 0 ? anomalies.map((a: any, i: number) => (
-                                <tr key={i} className="border-t hover:bg-gray-50">
+                                <tr key={i} className="border-t border-border hover:bg-surface-variant">
                                     <td className="px-4 py-3">
                                         <p className="font-medium">{a.stationCode}</p>
                                     </td>
-                                    <td className="px-4 py-3 text-secondary">{new Date(a.timestamp).toLocaleString()}</td>
+                                    <td className="px-4 py-3 text-text-secondary">{new Date(a.timestamp).toLocaleString()}</td>
                                     <td className="px-4 py-3 font-mono">{a.level?.toFixed(2)}m</td>
                                     <td className="px-4 py-3">
                                         <span className={a.deviation > 0 ? 'text-critical' : 'text-safe'}>
@@ -391,7 +378,7 @@ function AnomaliesSection({ stateCode }: { stateCode: string }) {
                                 </tr>
                             )) : (
                                 <tr>
-                                    <td colSpan={6} className="px-4 py-12 text-center text-secondary">
+                                    <td colSpan={6} className="px-4 py-12 text-center text-text-secondary">
                                         No anomalies detected at {threshold}σ threshold
                                     </td>
                                 </tr>
@@ -434,7 +421,7 @@ function APIManagerSection({ userId }: { userId: string }) {
         <div className="max-w-2xl">
             <div className="card p-6 mb-6">
                 <h3 className="font-semibold mb-2">API Access</h3>
-                <p className="text-secondary text-sm mb-6">
+                <p className="text-text-secondary text-sm mb-6">
                     Generate an API key to access Subterra data programmatically. Keys have a daily limit of 1000 requests.
                 </p>
 
@@ -449,8 +436,8 @@ function APIManagerSection({ userId }: { userId: string }) {
                     </button>
                 ) : (
                     <div className="space-y-4">
-                        <div className="p-4 bg-gray-50 rounded-lg">
-                            <p className="text-xs text-secondary mb-1">Your API Key</p>
+                        <div className="p-4 bg-surface-variant rounded-lg">
+                            <p className="text-xs text-text-secondary mb-1">Your API Key</p>
                             <div className="flex items-center gap-2">
                                 <code className="flex-1 font-mono text-sm break-all">{apiKey.key}</code>
                                 <button onClick={handleCopy} className="btn-icon">
@@ -461,11 +448,11 @@ function APIManagerSection({ userId }: { userId: string }) {
 
                         <div className="flex gap-4 text-sm">
                             <div>
-                                <span className="text-secondary">Daily Limit: </span>
+                                <span className="text-text-secondary">Daily Limit: </span>
                                 <span className="font-medium">{apiKey.dailyLimit}</span>
                             </div>
                             <div>
-                                <span className="text-secondary">Created: </span>
+                                <span className="text-text-secondary">Created: </span>
                                 <span className="font-medium">{new Date(apiKey.createdAt).toLocaleDateString()}</span>
                             </div>
                         </div>
@@ -482,7 +469,7 @@ function APIManagerSection({ userId }: { userId: string }) {
                 <div className="space-y-4 text-sm">
                     <div>
                         <p className="font-medium mb-1">Base URL</p>
-                        <code className="block p-2 bg-gray-50 rounded font-mono text-xs">
+                        <code className="block p-2 bg-surface-variant rounded font-mono text-xs">
                             {window.location.origin}/api/v1
                         </code>
                     </div>
@@ -490,16 +477,16 @@ function APIManagerSection({ userId }: { userId: string }) {
                     <div>
                         <p className="font-medium mb-2">Endpoints</p>
                         <div className="space-y-2">
-                            <div className="p-2 bg-gray-50 rounded font-mono text-xs">
+                            <div className="p-2 bg-surface-variant rounded font-mono text-xs">
                                 <span className="text-safe">GET</span> /stations?state=Karnataka
                             </div>
-                            <div className="p-2 bg-gray-50 rounded font-mono text-xs">
+                            <div className="p-2 bg-surface-variant rounded font-mono text-xs">
                                 <span className="text-safe">GET</span> /readings/:stationCode
                             </div>
-                            <div className="p-2 bg-gray-50 rounded font-mono text-xs">
+                            <div className="p-2 bg-surface-variant rounded font-mono text-xs">
                                 <span className="text-safe">GET</span> /predictions/:stationCode
                             </div>
-                            <div className="p-2 bg-gray-50 rounded font-mono text-xs">
+                            <div className="p-2 bg-surface-variant rounded font-mono text-xs">
                                 <span className="text-primary">POST</span> /export
                             </div>
                         </div>
@@ -507,7 +494,7 @@ function APIManagerSection({ userId }: { userId: string }) {
 
                     <div>
                         <p className="font-medium mb-1">Authentication</p>
-                        <code className="block p-2 bg-gray-50 rounded font-mono text-xs">
+                        <code className="block p-2 bg-surface-variant rounded font-mono text-xs">
                             Headers: x-api-key: YOUR_API_KEY
                         </code>
                     </div>
@@ -538,8 +525,8 @@ function ResearchChatWidget({ stateCode, onClose }: { stateCode: string; onClose
     };
 
     return (
-        <div className="fixed right-4 bottom-32 w-96 h-[500px] bg-white rounded-2xl shadow-2xl flex flex-col z-[2000]">
-            <div className="p-4 border-b flex items-center justify-between" style={{ background: '#00695C', borderRadius: '16px 16px 0 0' }}>
+        <div className="fixed right-4 bottom-32 w-96 h-[500px] bg-surface rounded-2xl shadow-2xl flex flex-col z-[2000] border border-border">
+            <div className="p-4 border-b border-border flex items-center justify-between bg-primary rounded-t-2xl">
                 <div className="flex items-center gap-2 text-white">
                     <Bot size={20} />
                     <span className="font-semibold">Research AI Assistant</span>
@@ -549,14 +536,14 @@ function ResearchChatWidget({ stateCode, onClose }: { stateCode: string; onClose
 
             <div className="flex-1 overflow-y-auto p-4 space-y-3">
                 {messages.length === 0 && (
-                    <p className="text-center text-secondary text-sm py-8">
+                    <p className="text-center text-text-secondary text-sm py-8">
                         Ask me about data analysis, correlations, or research insights for {stateCode}.
                     </p>
                 )}
                 {messages.map((msg, i) => (
                     <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                        <div className={`max-w-[80%] p-3 rounded-xl ${msg.role === 'user' ? 'text-white' : 'bg-gray-100'
-                            }`} style={msg.role === 'user' ? { background: '#00695C' } : {}}>
+                        <div className={`max-w-[80%] p-3 rounded-xl ${msg.role === 'user' ? 'text-white bg-primary' : 'bg-surface-variant'
+                            }`}>
                             {msg.role === 'ai' ? (
                                 <MarkdownRenderer content={msg.content} className="text-sm" />
                             ) : (
@@ -567,14 +554,14 @@ function ResearchChatWidget({ stateCode, onClose }: { stateCode: string; onClose
                 ))}
                 {researchChat.isPending && (
                     <div className="flex justify-start">
-                        <div className="bg-gray-100 p-3 rounded-xl">
+                        <div className="bg-surface-variant p-3 rounded-xl">
                             <Loader2 className="animate-spin" size={16} />
                         </div>
                     </div>
                 )}
             </div>
 
-            <div className="p-4 border-t flex gap-2">
+            <div className="p-4 border-t border-border flex gap-2">
                 <input
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
@@ -582,7 +569,7 @@ function ResearchChatWidget({ stateCode, onClose }: { stateCode: string; onClose
                     placeholder="Ask a research question..."
                     className="input flex-1"
                 />
-                <button onClick={handleSend} disabled={researchChat.isPending} style={{ background: '#00695C' }} className="btn text-white">
+                <button onClick={handleSend} disabled={researchChat.isPending} className="btn btn-primary">
                     <Send size={18} />
                 </button>
             </div>
@@ -594,7 +581,7 @@ function ResearchChatWidget({ stateCode, onClose }: { stateCode: string; onClose
 function LoadingState() {
     return (
         <div className="flex items-center justify-center py-12">
-            <Loader2 className="animate-spin" size={32} style={{ color: '#00695C' }} />
+            <Loader2 className="animate-spin text-primary" size={32} />
         </div>
     );
 }
@@ -603,12 +590,12 @@ function MetricCard({ label, value, icon: Icon }: { label: string; value: any; i
     return (
         <div className="card p-4">
             <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg" style={{ background: '#00695C20' }}>
-                    <Icon size={20} style={{ color: '#00695C' }} />
+                <div className="p-2 rounded-lg bg-primary/10">
+                    <Icon size={20} className="text-primary" />
                 </div>
                 <div>
                     <p className="text-2xl font-bold">{value}</p>
-                    <p className="text-xs text-secondary">{label}</p>
+                    <p className="text-xs text-text-secondary">{label}</p>
                 </div>
             </div>
         </div>

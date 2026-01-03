@@ -333,14 +333,25 @@ export default function HomePage() {
     );
 }
 
+// Helper function to safely parse dates
+function safeDate(val: any): Date {
+    if (!val) return new Date();
+    const d = new Date(val);
+    if (isNaN(d.getTime())) {
+        console.warn('Invalid date:', val);
+        return new Date(); // Fallback to current time
+    }
+    return d;
+}
+
 // Helper function to prepare chart data
 function prepareChartData(readings: WaterReading[]) {
     const sorted = [...readings]
-        .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())
+        .sort((a, b) => safeDate(a.timestamp).getTime() - safeDate(b.timestamp).getTime())
         .slice(-20);
 
     return sorted.map((r) => {
-        const date = new Date(r.timestamp);
+        const date = safeDate(r.timestamp);
         return {
             time: `${date.getDate()}/${date.getMonth() + 1} ${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`,
             level: Math.abs(r.level),
@@ -355,7 +366,7 @@ function getUniqueStationReadings(readings: WaterReading[]): WaterReading[] {
 
     for (const reading of readings) {
         const existing = map.get(reading.stationCode);
-        if (!existing || new Date(reading.timestamp) > new Date(existing.timestamp)) {
+        if (!existing || safeDate(reading.timestamp) > safeDate(existing.timestamp)) {
             map.set(reading.stationCode, reading);
         }
     }
@@ -405,7 +416,7 @@ function StatCard({ icon, value, label, color }: {
 function StationCard({ reading, onClick }: { reading: WaterReading; onClick?: () => void }) {
     const status = getWaterLevelStatus(reading.level);
     const color = statusColors[status];
-    const timestamp = new Date(reading.timestamp);
+    const timestamp = safeDate(reading.timestamp);
 
     return (
         <div

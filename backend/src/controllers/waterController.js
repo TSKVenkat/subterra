@@ -252,7 +252,7 @@ export class WaterController {
                     stationName: r.stationName,
                     level: r.level || r.dataValue,
                     unit: 'm',
-                    timestamp: r.timestamp,
+                    timestamp: r.timestamp instanceof Date ? r.timestamp.toISOString() : new Date(r.timestamp).toISOString(),
                     source: 'GROUNDWATER',
                     latitude: r.latitude,
                     longitude: r.longitude

@@ -4,15 +4,15 @@ import { useSubmitReport } from '../hooks/useApi';
 import { useAppStore, STATE_DISTRICT_MAP } from '../store/appStore';
 import { useNavigate } from 'react-router-dom';
 
-type ReportType = 'DRY_WELL' | 'LOW_WATER' | 'PUMP_FAILURE' | 'CONTAMINATION' | 'FLOODING' | 'NEW_WELL' | 'OTHER';
+type ReportType = 'WELL_DRY' | 'WELL_LOW' | 'WELL_NORMAL' | 'FLOODING' | 'CONTAMINATION' | 'OTHER';
 
 const reportTypes: { id: ReportType; label: string; icon: typeof Droplet; color: string }[] = [
-    { id: 'DRY_WELL', label: 'Dry Well', icon: ZapOff, color: '#E63946' },
-    { id: 'LOW_WATER', label: 'Low Water', icon: Droplet, color: '#F4A261' },
-    { id: 'PUMP_FAILURE', label: 'Pump Failure', icon: ZapOff, color: '#9B2335' },
+    { id: 'WELL_DRY', label: 'Dry Well', icon: ZapOff, color: '#E63946' },
+    { id: 'WELL_LOW', label: 'Low Water', icon: Droplet, color: '#F4A261' },
+    { id: 'WELL_NORMAL', label: 'Normal Level', icon: Check, color: '#52B788' },
     { id: 'CONTAMINATION', label: 'Contamination', icon: Bug, color: '#7B2D8E' },
     { id: 'FLOODING', label: 'Flooding', icon: CloudRain, color: '#2196F3' },
-    { id: 'NEW_WELL', label: 'New Well', icon: Plus, color: '#52B788' },
+    { id: 'OTHER', label: 'Other Issue', icon: Plus, color: '#6C757D' },
 ];
 
 export default function ContributePage() {

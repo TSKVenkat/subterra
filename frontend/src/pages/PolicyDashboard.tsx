@@ -24,10 +24,10 @@ export default function PolicyDashboard() {
     const states = Object.keys(STATE_DISTRICT_MAP);
 
     return (
-        <div className="page" style={{ background: '#F5F5F5' }}>
+        <div className="page">
             <div className="flex h-full" style={{ minHeight: 'calc(100vh - 64px)' }}>
                 {/* Side Navigation */}
-                <nav className="w-20 bg-white border-r flex flex-col items-center py-6 gap-2">
+                <nav className="w-20 bg-surface border-r border-border flex flex-col items-center py-6 gap-2">
                     <div className="mb-6">
                         <div className="w-10 h-10 rounded-full bg-primary flex items-center justify-center">
                             <span className="text-white font-bold text-sm">S</span>
@@ -41,7 +41,7 @@ export default function PolicyDashboard() {
                             onClick={() => setActiveSection(id)}
                             className={`w-16 py-3 rounded-lg flex flex-col items-center gap-1 transition-all ${activeSection === id
                                 ? 'bg-primary/10 text-primary'
-                                : 'text-secondary hover:bg-gray-100'
+                                : 'text-text-secondary hover:bg-surface-variant'
                                 }`}
                         >
                             <Icon size={20} />
@@ -53,7 +53,7 @@ export default function PolicyDashboard() {
                 {/* Main Content */}
                 <div className="flex-1 flex flex-col">
                     {/* Top Bar */}
-                    <header className="bg-white px-6 py-4 border-b flex items-center justify-between">
+                    <header className="bg-surface px-6 py-4 border-b border-border flex items-center justify-between">
                         <h1 className="text-xl font-semibold">
                             {sections.find(s => s.id === activeSection)?.label}
                         </h1>
@@ -180,16 +180,16 @@ function HeatmapSection({ stateCode }: { stateCode: string }) {
                 {/* View Toggle */}
                 <div className="flex items-center justify-between mb-4">
                     <h3 className="font-semibold">Risk Heatmap</h3>
-                    <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-1">
+                    <div className="flex items-center gap-1 bg-surface-variant rounded-lg p-1">
                         <button
                             onClick={() => setViewMode('map')}
-                            className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all ${viewMode === 'map' ? 'bg-white shadow text-primary' : 'text-secondary'}`}
+                            className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all ${viewMode === 'map' ? 'bg-surface shadow text-primary' : 'text-text-secondary'}`}
                         >
                             <MapIcon size={16} className="inline mr-1" /> Map
                         </button>
                         <button
                             onClick={() => setViewMode('grid')}
-                            className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all ${viewMode === 'grid' ? 'bg-white shadow text-primary' : 'text-secondary'}`}
+                            className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all ${viewMode === 'grid' ? 'bg-surface shadow text-primary' : 'text-text-secondary'}`}
                         >
                             <svg className="inline w-4 h-4 mr-1" fill="currentColor" viewBox="0 0 20 20"><path d="M5 3a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2V5a2 2 0 00-2-2H5zM5 11a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2v-2a2 2 0 00-2-2H5zM11 5a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V5zM11 13a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg> Grid
                         </button>
@@ -197,7 +197,7 @@ function HeatmapSection({ stateCode }: { stateCode: string }) {
                 </div>
 
                 {/* Station count badge */}
-                <div className="absolute top-16 right-8 z-10 bg-white px-3 py-1.5 rounded-lg shadow-md text-sm">
+                <div className="absolute top-16 right-8 z-10 bg-surface px-3 py-1.5 rounded-lg shadow-md text-sm">
                     <span className="text-primary font-semibold">{heatmapData?.length || 0}</span> stations
                 </div>
 
@@ -236,7 +236,7 @@ function HeatmapSection({ stateCode }: { stateCode: string }) {
                         </MapContainer>
 
                         {/* Legend */}
-                        <div className="absolute bottom-4 left-4 z-[400] bg-white p-3 rounded-lg shadow-lg">
+                        <div className="absolute bottom-4 left-4 z-[400] bg-surface p-3 rounded-lg shadow-lg">
                             <p className="text-xs font-semibold mb-2">Water Level Status</p>
                             <div className="space-y-1">
                                 <LegendItem color="#22C55E" label="Safe (<5m)" />
@@ -266,21 +266,21 @@ function HeatmapSection({ stateCode }: { stateCode: string }) {
 
                 {/* Selected Station Card */}
                 {selectedStation && (
-                    <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-[500] bg-white p-4 rounded-xl shadow-xl flex items-center gap-4 min-w-[300px]">
+                    <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-[500] bg-surface p-4 rounded-xl shadow-xl flex items-center gap-4 min-w-[300px]">
                         <div className="w-12 h-12 rounded-full flex items-center justify-center" style={{ backgroundColor: `${getIntensityColor(selectedStation.intensity)}20` }}>
                             <svg className="w-7 h-7" fill={getIntensityColor(selectedStation.intensity)} viewBox="0 0 20 20"><path d="M10 2a6 6 0 00-6 6c0 1.09.27 2.13.75 3.03l5.25 8.47 5.25-8.47c.48-.9.75-1.94.75-3.03a6 6 0 00-6-6z" /></svg>
                         </div>
                         <div className="flex-1">
                             <p className="font-semibold">{selectedStation.stationCode}</p>
-                            <p className="text-sm text-secondary">{selectedStation.district}</p>
+                            <p className="text-sm text-text-secondary">{selectedStation.district}</p>
                         </div>
                         <div className="text-right">
                             <p className="text-xl font-bold" style={{ color: getIntensityColor(selectedStation.intensity) }}>
                                 {selectedStation.level?.toFixed(1)}m
                             </p>
-                            <p className="text-xs text-secondary">Water Level</p>
+                            <p className="text-xs text-text-secondary">Water Level</p>
                         </div>
-                        <button onClick={() => setSelectedStation(null)} className="ml-2 text-gray-400 hover:text-gray-600">
+                        <button onClick={() => setSelectedStation(null)} className="ml-2 text-text-secondary hover:text-text">
                             <X size={18} />
                         </button>
                     </div>
