@@ -1,0 +1,113 @@
+version: '3.8'
+
+services:
+  # Node.js Backend
+  backend:
+    build: ./backend
+    container_name: subterra-backend
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      - NODE_ENV=production
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - ML_SERVICE_URL=http://ml-inference:8000
+      - RAG_SERVICE_URL=http://rag:8001
+    env_file:
+      - ./backend/.env
+    depends_on:
+      - redis
+    networks:
+      - subterra-network
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ML Inference Service
+  ml-inference:
+    build: ./backend/ml
+    container_name: subterra-ml
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - MODEL_PATH=/app/saved_models/tft_latest
+    env_file:
+      - ./backend/.env
+    volumes:
+      - ./backend/ml/saved_models:/app/saved_models
+    networks:
+      - subterra-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # RAG Service
+  rag:
+    build: ./backend/rag
+    container_name: subterra-rag
+    restart: unless-stopped
+    ports:
+      - "8001:8001"
+    environment:
+      - CHROMA_PERSIST_DIR=/app/chroma_data
+      - RAG_PORT=8001
+    env_file:
+      - ./backend/.env
+    volumes:
+      - rag-data:/app/chroma_data
+    networks:
+      - subterra-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: subterra-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    command: redis-server --appendonly yes
+    networks:
+      - subterra-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # Frontend (React/Vite)
+  frontend:
+    build: ./frontend
+    container_name: subterra-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    networks:
+      - subterra-network
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "http://localhost:80/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+networks:
+  subterra-network:
+    driver: bridge
+
+volumes:
+  redis-data:
+  rag-data:

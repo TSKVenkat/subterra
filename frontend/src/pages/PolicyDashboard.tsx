@@ -62,7 +62,7 @@ export default function PolicyDashboard() {
                             <select
                                 value={selectedState}
                                 onChange={(e) => setSelectedState(e.target.value)}
-                                className="select pr-10"
+                                className="select pr-10 appearance-none"
                                 style={{ minWidth: '200px' }}
                             >
                                 {states.map((state) => (
@@ -757,7 +757,7 @@ function AIChatWidget({ stateCode, onClose }: { stateCode: string; onClose: () =
                 )}
                 {messages.map((msg, i) => (
                     <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                        <div className={`max-w-[80%] p-3 rounded-xl ${msg.role === 'user' ? 'bg-primary text-white' : 'bg-gray-100'
+                        <div className={`max-w-[80%] p-3 rounded-xl ${msg.role === 'user' ? 'bg-primary text-white' : 'bg-surface-variant text-text'
                             }`}>
                             {msg.role === 'ai' ? (
                                 <MarkdownRenderer content={msg.content} className="text-sm" />
