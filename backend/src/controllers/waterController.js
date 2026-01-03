@@ -93,7 +93,17 @@ export class WaterController {
         if (!db) return null;
 
         const doc = await db.collection('stations').doc(id).get();
-        return doc.exists ? { id: doc.id, ...doc.data() } : null;
+        if (!doc.exists) return null;
+        const data = doc.data();
+        let lastUpdated = data.lastUpdated;
+        if (lastUpdated && typeof lastUpdated.toDate === 'function') {
+            lastUpdated = lastUpdated.toDate().toISOString();
+        } else if (lastUpdated && lastUpdated._seconds) {
+            lastUpdated = new Date(lastUpdated._seconds * 1000).toISOString();
+        } else if (!lastUpdated) {
+            lastUpdated = new Date().toISOString();
+        }
+        return { id: doc.id, ...data, lastUpdated };
     }
 
     /**
@@ -110,7 +120,16 @@ export class WaterController {
 
         if (snapshot.empty) return null;
         const doc = snapshot.docs[0];
-        return { id: doc.id, ...doc.data() };
+        const data = doc.data();
+        let lastUpdated = data.lastUpdated;
+        if (lastUpdated && typeof lastUpdated.toDate === 'function') {
+            lastUpdated = lastUpdated.toDate().toISOString();
+        } else if (lastUpdated && lastUpdated._seconds) {
+            lastUpdated = new Date(lastUpdated._seconds * 1000).toISOString();
+        } else if (!lastUpdated) {
+            lastUpdated = new Date().toISOString();
+        }
+        return { id: doc.id, ...data, lastUpdated };
     }
 
     /**
@@ -233,7 +252,7 @@ export class WaterController {
                     stationName: r.stationName,
                     level: r.level || r.dataValue,
                     unit: 'm',
-                    timestamp: r.timestamp,
+                    timestamp: r.timestamp instanceof Date ? r.timestamp.toISOString() : new Date(r.timestamp).toISOString(),
                     source: 'GROUNDWATER',
                     latitude: r.latitude,
                     longitude: r.longitude

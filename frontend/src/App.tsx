@@ -6,6 +6,10 @@ import MapPage from './pages/MapPage';
 import InsightsPage from './pages/InsightsPage';
 import AlertsPage from './pages/AlertsPage';
 import ProfilePage from './pages/ProfilePage';
+import PolicyDashboard from './pages/PolicyDashboard';
+import ResearchDashboard from './pages/ResearchDashboard';
+import ContributePage from './pages/ContributePage';
+import StationDetailPage from './pages/StationDetailPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -27,7 +31,12 @@ function App() {
             <Route path="insights" element={<InsightsPage />} />
             <Route path="alerts" element={<AlertsPage />} />
             <Route path="profile" element={<ProfilePage />} />
+            <Route path="station/:code" element={<StationDetailPage />} />
+            <Route path="contribute" element={<ContributePage />} />
           </Route>
+          {/* Expert Dashboards - Full page layout */}
+          <Route path="/policy" element={<PolicyDashboard />} />
+          <Route path="/research" element={<ResearchDashboard />} />
         </Routes>
       </BrowserRouter>
     </QueryClientProvider>
@@ -35,3 +44,4 @@ function App() {
 }
 
 export default App;
+

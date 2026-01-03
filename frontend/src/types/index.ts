@@ -18,10 +18,22 @@ export interface Station {
 export interface WaterReading {
     id: string;
     stationCode: string;
+    stationName?: string;
     level: number;
     unit?: string;
     timestamp: string;
     source: string;
+}
+
+export interface MapStation {
+    code: string;
+    name: string;
+    level: number;
+    timestamp: Date;
+    state: string;
+    district: string;
+    latitude: number;
+    longitude: number;
 }
 
 export interface Prediction {
@@ -51,8 +63,9 @@ export interface Alert {
     state?: string;
     district?: string;
     threshold: number;
-    alertType: 'CRITICAL' | 'LOW_LEVEL' | 'PREDICTION' | 'WEATHER';
+    alertType: 'CRITICAL' | 'LOW_LEVEL' | 'PREDICTION' | 'WEATHER' | 'RAPID_DECLINE' | 'PREDICTION_CRITICAL';
     active: boolean;
+    smsEnabled?: boolean;
     createdAt: string;
     lastTriggered?: string;
 }
@@ -66,7 +79,7 @@ export interface UserReport {
     };
     state: string;
     district: string;
-    reportType: 'DRY_WELL' | 'LOW_WATER' | 'PUMP_FAILURE' | 'CONTAMINATION' | 'FLOODING' | 'NEW_WELL' | 'OTHER';
+    reportType: 'WELL_DRY' | 'WELL_LOW' | 'WELL_NORMAL' | 'FLOODING' | 'CONTAMINATION' | 'OTHER';
     description?: string;
     photoUrl?: string;
     status: 'PENDING' | 'VERIFIED' | 'RESOLVED' | 'REJECTED';
@@ -85,9 +98,10 @@ export interface StateStats {
 export type WaterLevelStatus = 'critical' | 'warning' | 'normal' | 'good';
 
 export function getWaterLevelStatus(level: number): WaterLevelStatus {
-    if (level < -15) return 'critical';
-    if (level < -10) return 'warning';
-    if (level < -5) return 'normal';
+    const absLevel = Math.abs(level);
+    if (absLevel > 30) return 'critical';
+    if (absLevel > 15) return 'warning';
+    if (absLevel > 5) return 'normal';
     return 'good';
 }
 
@@ -97,3 +111,11 @@ export const statusColors: Record<WaterLevelStatus, string> = {
     normal: '#52B788',
     good: '#2D6A4F',
 };
+
+export const statusLabels: Record<WaterLevelStatus, string> = {
+    critical: 'Very Deep (>30m)',
+    warning: 'Deep (15-30m)',
+    normal: 'Normal (5-15m)',
+    good: 'Shallow (<5m)',
+};
+

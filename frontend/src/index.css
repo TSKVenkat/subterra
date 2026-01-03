@@ -1,47 +1,156 @@
-@import "tailwindcss";
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@100..900&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
-/* Custom theme colors for Subterra */
-:root {
-  /* Primary - Ocean Blue (water theme) */
-  --color-primary: #0077B6;
-  --color-primary-light: #00B4D8;
-  --color-primary-dark: #023E8A;
-  
-  /* Secondary - Earth Green (sustainability) */
-  --color-secondary: #2D6A4F;
-  --color-secondary-light: #40916C;
-  
-  /* Status colors */
-  --color-critical: #E63946;
-  --color-warning: #F4A261;
-  --color-safe: #52B788;
-  --color-good: #2D6A4F;
-  
-  /* Neutrals */
-  --color-background: #F8F9FA;
-  --color-surface: #FFFFFF;
-  --color-surface-variant: #E9ECEF;
-  --color-text: #212529;
-  --color-text-secondary: #6C757D;
+@layer base {
+  :root {
+    /* RGB values for Tailwind opacity support */
+    --color-primary: 0 119 182;
+    --color-primary-light: 0 180 216;
+    --color-primary-dark: 2 62 138;
+
+    --color-secondary: 45 106 79;
+    --color-secondary-light: 64 145 108;
+
+    --color-critical: 230 57 70;
+    --color-warning: 244 162 97;
+    --color-safe: 82 183 136;
+    --color-good: 45 106 79;
+
+    --color-background: 248 249 250;
+    --color-surface: 255 255 255;
+    --color-surface-variant: 233 236 239;
+    --color-text: 33 37 41;
+    --color-text-secondary: 108 117 125;
+    --color-border: 222 226 230;
+  }
+
+  .dark {
+    --color-background: 18 18 18;
+    --color-surface: 30 30 30;
+    --color-surface-variant: 45 45 45;
+    --color-text: 255 255 255;
+    --color-text-secondary: 156 163 175;
+    --color-border: 55 65 81;
+    --color-primary: 0 180 216;
+    --color-primary-light: 72 202 228;
+  }
+
+  body {
+    @apply bg-background text-text font-sans antialiased;
+    font-family: 'Outfit', sans-serif;
+  }
 }
 
-/* Dark theme */
-.dark {
-  --color-background: #121212;
-  --color-surface: #1E1E1E;
-  --color-surface-variant: #2D2D2D;
-  --color-text: #FFFFFF;
-  --color-text-secondary: #ADB5BD;
-}
 
-body {
-  font-family: 'Outfit', 'Inter', system-ui, sans-serif;
-  background-color: var(--color-background);
-  color: var(--color-text);
-  margin: 0;
-  min-height: 100vh;
-}
 
-#root {
-  min-height: 100vh;
+@layer components {
+  .card {
+    @apply bg-surface rounded-2xl shadow-md p-4;
+  }
+
+  .page {
+    @apply min-h-screen pb-20 md:pb-0 flex flex-col bg-background;
+  }
+
+  .page-header {
+    @apply flex justify-between items-center p-4 bg-surface shadow-sm sticky top-0 z-10;
+  }
+
+  .page-content {
+    @apply p-4 w-full max-w-4xl mx-auto flex-1;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-medium transition-all duration-200 border-none cursor-pointer;
+  }
+
+  .btn-primary {
+    @apply bg-primary text-white hover:bg-primary-dark;
+  }
+
+  .btn-secondary {
+    @apply bg-surface-variant text-text hover:bg-border;
+  }
+
+  .btn-icon {
+    @apply p-2 rounded-full bg-transparent hover:bg-surface-variant transition-colors;
+  }
+
+  .input,
+  .select {
+    @apply w-full px-4 py-3 bg-surface-variant border-none rounded-xl text-base text-text outline-none focus:ring-2 focus:ring-primary transition-shadow;
+  }
+
+  .badge {
+    @apply inline-flex items-center px-2 py-1 rounded text-xs font-bold uppercase;
+  }
+
+  .badge-critical {
+    @apply bg-critical/10 text-critical;
+  }
+
+  .badge-warning {
+    @apply bg-warning/10 text-warning;
+  }
+
+  .badge-safe {
+    @apply bg-safe/10 text-safe;
+  }
+
+  .badge-info {
+    @apply bg-primary/10 text-primary;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium cursor-pointer transition-all border-2 border-transparent bg-surface-variant text-text-secondary hover:bg-border;
+  }
+
+  .chip.active {
+    @apply bg-primary/10 text-primary border-primary;
+  }
+
+  /* Navigation */
+  .nav-bar {
+    @apply flex justify-around items-center bg-surface py-2 shadow-[0_-2px_10px_rgba(0, 0, 0, 0.05)] fixed bottom-0 left-0 right-0 z-50 md:static md:justify-center md:gap-8 md:shadow-sm;
+  }
+
+  .nav-item {
+    @apply flex flex-col items-center gap-1 px-4 py-2 text-text-secondary no-underline text-xs font-medium rounded-xl transition-all;
+  }
+
+  .nav-item.active {
+    @apply text-primary;
+  }
+
+  .nav-icon {
+    @apply px-4 py-1.5 rounded-2xl transition-colors;
+  }
+
+  .nav-item.active .nav-icon {
+    @apply bg-primary/15;
+  }
+
+  /* Tabs */
+  .tabs {
+    @apply flex bg-surface border-b border-border;
+  }
+
+  .tab {
+    @apply flex-1 p-4 text-center font-medium text-text-secondary cursor-pointer border-b-2 border-transparent transition-all hover:bg-surface-variant/50;
+  }
+
+  .tab.active {
+    @apply text-primary border-primary;
+  }
+
+  /* Loading */
+  .skeleton {
+    @apply bg-surface-variant animate-pulse rounded;
+  }
+
+  .spinner {
+    @apply w-5 h-5 border-2 border-surface-variant border-t-primary rounded-full animate-spin;
+  }
 }
