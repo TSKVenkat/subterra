@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Table, BarChart3, AlertTriangle, Key, ChevronDown, Download, Copy, Check, Bot, X, Send, Loader2, RefreshCw, Filter, TrendingDown } from 'lucide-react';
+import { Download, Filter, Bot, X, Send, Loader2, AlertTriangle, Key, Copy, Table, BarChart3, ChevronDown, RefreshCw, Check, TrendingDown } from 'lucide-react';
+import MarkdownRenderer from '../components/MarkdownRenderer';
 import { useDataset, useDataStats, useAnomalies, useCorrelations, useGenerateAPIKey, useRevokeAPIKey, useResearchAgentChat, useStations } from '../hooks/useApi';
 import { useAppStore, STATE_DISTRICT_MAP } from '../store/appStore';
 import { MapContainer, TileLayer, CircleMarker, Popup } from 'react-leaflet';
@@ -556,7 +557,11 @@ function ResearchChatWidget({ stateCode, onClose }: { stateCode: string; onClose
                     <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                         <div className={`max-w-[80%] p-3 rounded-xl ${msg.role === 'user' ? 'text-white' : 'bg-gray-100'
                             }`} style={msg.role === 'user' ? { background: '#00695C' } : {}}>
-                            <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
+                            {msg.role === 'ai' ? (
+                                <MarkdownRenderer content={msg.content} className="text-sm" />
+                            ) : (
+                                <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
+                            )}
                         </div>
                     </div>
                 ))}

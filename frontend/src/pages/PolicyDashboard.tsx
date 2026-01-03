@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Map, FlaskConical, Bell, FileText, ChevronDown, AlertTriangle, TrendingUp, TrendingDown, Minus, Bot, X, Send, Loader2 } from 'lucide-react';
+import { Bot, Send, X, TrendingUp, TrendingDown, Minus, Loader2, AlertTriangle, Map as MapIcon, FileText, Bell, FlaskConical, ChevronDown } from 'lucide-react';
+import MarkdownRenderer from '../components/MarkdownRenderer';
 import { useRegionStats, useHeatmapData, useDistrictComparison, useBulkAlerts, useReports, useRunScenario, useCreateBulkAlert, useGeneratePolicyBrief, usePolicyAgentChat } from '../hooks/useApi';
 import { useAppStore, STATE_DISTRICT_MAP } from '../store/appStore';
 import { MapContainer, TileLayer, CircleMarker, Popup } from 'react-leaflet';
@@ -7,8 +8,8 @@ import 'leaflet/dist/leaflet.css';
 
 type Section = 'heatmap' | 'simulator' | 'alerts' | 'reports' | 'briefs';
 
-const sections: { id: Section; label: string; icon: typeof Map }[] = [
-    { id: 'heatmap', label: 'Heatmap', icon: Map },
+const sections: { id: Section; label: string; icon: typeof MapIcon }[] = [
+    { id: 'heatmap', label: 'Heatmap', icon: MapIcon },
     { id: 'simulator', label: 'Simulator', icon: FlaskConical },
     { id: 'alerts', label: 'Alerts', icon: Bell },
     { id: 'reports', label: 'User Reports', icon: FileText },
@@ -515,7 +516,11 @@ function AIChatWidget({ stateCode, onClose }: { stateCode: string; onClose: () =
                     <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                         <div className={`max-w-[80%] p-3 rounded-xl ${msg.role === 'user' ? 'bg-primary text-white' : 'bg-gray-100'
                             }`}>
-                            <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
+                            {msg.role === 'ai' ? (
+                                <MarkdownRenderer content={msg.content} className="text-sm" />
+                            ) : (
+                                <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
+                            )}
                         </div>
                     </div>
                 ))}
@@ -576,4 +581,3 @@ function getIntensityColor(intensity?: number): string {
     if (intensity >= 0.2) return '#90BE6D';  // Low (light green)
     return '#52B788';                         // Safe (green)
 }
-
