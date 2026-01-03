@@ -310,7 +310,7 @@ export function useCorrelations(state?: string) {
     return useQuery({
         queryKey: ['correlations', state],
         queryFn: async () => {
-            const data = await graphqlClient.request<{ correlations: any[] }>(queries.getCorrelations, {
+            const data = await graphqlClient.request<{ correlations: { level_rainfall: number; level_temperature: number; level_month: number; rainfall_temperature: number } }>(queries.getCorrelations, {
                 state,
             });
             return data.correlations;

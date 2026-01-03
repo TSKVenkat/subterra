@@ -217,8 +217,8 @@ function AnalyticsSection({ stateCode }: { stateCode: string }) {
                     {stats?.trendData?.length > 0 ? (
                         <div className="h-64 flex items-end gap-1">
                             {stats.trendData.slice(-30).map((point: any, i: number) => {
-                                const maxLevel = Math.max(...stats.trendData.map((p: any) => Math.abs(p.avgLevel)));
-                                const height = (Math.abs(point.avgLevel) / maxLevel) * 100;
+                                const maxLevel = Math.max(...stats.trendData.map((p: any) => Math.abs(p.level || 0)));
+                                const height = maxLevel > 0 ? (Math.abs(point.level || 0) / maxLevel) * 100 : 0;
                                 return (
                                     <div
                                         key={i}
@@ -227,7 +227,7 @@ function AnalyticsSection({ stateCode }: { stateCode: string }) {
                                             height: `${Math.max(5, height)}%`,
                                             background: '#00695C',
                                         }}
-                                        title={`${point.date}: ${point.avgLevel.toFixed(1)}m`}
+                                        title={`${point.date}: ${(point.level || 0).toFixed(1)}m`}
                                     />
                                 );
                             })}
@@ -243,8 +243,8 @@ function AnalyticsSection({ stateCode }: { stateCode: string }) {
                     {stats?.districtStats?.length > 0 ? (
                         <div className="space-y-2 max-h-64 overflow-y-auto">
                             {stats.districtStats.slice(0, 10).map((d: any, i: number) => {
-                                const maxCount = Math.max(...stats.districtStats.map((s: any) => s.count));
-                                const width = (d.count / maxCount) * 100;
+                                const maxCount = Math.max(...stats.districtStats.map((s: any) => s.stationCount || 1));
+                                const width = ((d.stationCount || 1) / maxCount) * 100;
                                 return (
                                     <div key={i} className="flex items-center gap-2">
                                         <span className="text-xs w-24 truncate">{d.district}</span>
@@ -254,7 +254,7 @@ function AnalyticsSection({ stateCode }: { stateCode: string }) {
                                                 style={{ width: `${width}%`, background: '#00695C' }}
                                             />
                                         </div>
-                                        <span className="text-xs w-12 text-right">{d.count}</span>
+                                        <span className="text-xs w-12 text-right">{d.stationCount || 0}</span>
                                     </div>
                                 );
                             })}
@@ -297,22 +297,26 @@ function AnalyticsSection({ stateCode }: { stateCode: string }) {
                 {/* Correlations */}
                 <div className="card p-4">
                     <h3 className="font-semibold mb-4">Correlations</h3>
-                    {correlations && correlations.length > 0 ? (
+                    {correlations ? (
                         <div className="space-y-3">
-                            {correlations.map((c: any, i: number) => (
-                                <div key={i} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                                    <div>
-                                        <p className="font-medium text-sm">{c.variable1} ↔ {c.variable2}</p>
-                                        <p className="text-xs text-secondary">n = {c.sampleSize}</p>
-                                    </div>
-                                    <div className="text-right">
-                                        <p className={`font-bold ${c.correlation > 0 ? 'text-safe' : 'text-critical'}`}>
-                                            {c.correlation?.toFixed(3)}
-                                        </p>
-                                        <p className="text-xs text-secondary">p = {c.pValue?.toFixed(4)}</p>
-                                    </div>
-                                </div>
-                            ))}
+                            <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                                <p className="font-medium text-sm">Level ↔ Rainfall</p>
+                                <p className={`font-bold ${(correlations.level_rainfall || 0) > 0 ? 'text-safe' : 'text-critical'}`}>
+                                    {(correlations.level_rainfall || 0).toFixed(3)}
+                                </p>
+                            </div>
+                            <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                                <p className="font-medium text-sm">Level ↔ Temperature</p>
+                                <p className={`font-bold ${(correlations.level_temperature || 0) > 0 ? 'text-safe' : 'text-critical'}`}>
+                                    {(correlations.level_temperature || 0).toFixed(3)}
+                                </p>
+                            </div>
+                            <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                                <p className="font-medium text-sm">Level ↔ Month</p>
+                                <p className={`font-bold ${(correlations.level_month || 0) > 0 ? 'text-safe' : 'text-critical'}`}>
+                                    {(correlations.level_month || 0).toFixed(3)}
+                                </p>
+                            </div>
                         </div>
                     ) : (
                         <p className="text-center text-secondary py-12">No correlation data</p>
@@ -358,38 +362,35 @@ function AnomaliesSection({ stateCode }: { stateCode: string }) {
                             <tr>
                                 <th className="px-4 py-3 text-left font-medium">Station</th>
                                 <th className="px-4 py-3 text-left font-medium">Timestamp</th>
-                                <th className="px-4 py-3 text-left font-medium">Value</th>
-                                <th className="px-4 py-3 text-left font-medium">Expected</th>
+                                <th className="px-4 py-3 text-left font-medium">Level</th>
                                 <th className="px-4 py-3 text-left font-medium">Deviation</th>
-                                <th className="px-4 py-3 text-left font-medium">Score</th>
-                                <th className="px-4 py-3 text-left font-medium">Type</th>
+                                <th className="px-4 py-3 text-left font-medium">Z-Score</th>
+                                <th className="px-4 py-3 text-left font-medium">Severity</th>
                             </tr>
                         </thead>
                         <tbody>
                             {anomalies && anomalies.length > 0 ? anomalies.map((a: any, i: number) => (
                                 <tr key={i} className="border-t hover:bg-gray-50">
                                     <td className="px-4 py-3">
-                                        <p className="font-medium">{a.stationName || a.stationCode}</p>
-                                        <p className="text-xs text-secondary">{a.stationCode}</p>
+                                        <p className="font-medium">{a.stationCode}</p>
                                     </td>
                                     <td className="px-4 py-3 text-secondary">{new Date(a.timestamp).toLocaleString()}</td>
-                                    <td className="px-4 py-3 font-mono">{a.value?.toFixed(2)}m</td>
-                                    <td className="px-4 py-3 font-mono text-secondary">{a.expectedValue?.toFixed(2)}m</td>
+                                    <td className="px-4 py-3 font-mono">{a.level?.toFixed(2)}m</td>
                                     <td className="px-4 py-3">
                                         <span className={a.deviation > 0 ? 'text-critical' : 'text-safe'}>
                                             {a.deviation > 0 ? '+' : ''}{a.deviation?.toFixed(2)}m
                                         </span>
                                     </td>
                                     <td className="px-4 py-3">
-                                        <span className={`badge ${a.anomalyScore > 3 ? 'badge-critical' : 'badge-warning'}`}>
-                                            {a.anomalyScore?.toFixed(1)}σ
+                                        <span className={`badge ${Math.abs(a.zScore || 0) > 3 ? 'badge-critical' : 'badge-warning'}`}>
+                                            {a.zScore?.toFixed(1)}σ
                                         </span>
                                     </td>
-                                    <td className="px-4 py-3"><span className="badge badge-info">{a.type}</span></td>
+                                    <td className="px-4 py-3"><span className="badge badge-info">{a.severity}</span></td>
                                 </tr>
                             )) : (
                                 <tr>
-                                    <td colSpan={7} className="px-4 py-12 text-center text-secondary">
+                                    <td colSpan={6} className="px-4 py-12 text-center text-secondary">
                                         No anomalies detected at {threshold}σ threshold
                                     </td>
                                 </tr>

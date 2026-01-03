@@ -163,16 +163,16 @@ export const queries = {
   getRegionStats: `
     query GetRegionStats($level: String!, $code: String!) {
       regionStats(level: $level, code: $code) {
-        regionCode
-        regionName
-        level
-        totalStations
-        activeStations
-        criticalCount
-        warningCount
-        normalCount
-        averageLevel
+        total
+        critical
+        overExploited
+        semiCritical
+        safe
+        avgLevel
+        minLevel
+        maxLevel
         trend
+        riskScore
         lastUpdated
       }
     }
@@ -181,13 +181,12 @@ export const queries = {
   getHeatmapData: `
     query GetHeatmapData($stateCode: String!) {
       heatmapData(stateCode: $stateCode) {
+        lat
+        lng
+        intensity
+        level
         district
-        latitude
-        longitude
-        averageLevel
-        stationCount
-        riskLevel
-        trend
+        stationCode
       }
     }
   `,
@@ -195,29 +194,30 @@ export const queries = {
   getDistrictComparison: `
     query GetDistrictComparison($stateCode: String!) {
       districtComparison(stateCode: $stateCode) {
-        district
-        averageLevel
-        stationCount
-        criticalCount
-        trend
-        rank
+        name
+        totalStations
+        critical
+        safe
+        avgLevel
+        riskScore
       }
     }
   `,
 
   getBulkAlerts: `
-    query GetBulkAlerts($regionCode: String!, $status: String) {
+    query GetBulkAlerts($regionCode: String, $status: String) {
       bulkAlerts(regionCode: $regionCode, status: $status) {
         id
-        regionCode
+        type
         level
         title
         message
-        status
-        affectedStations
-        acknowledgedCount
+        regionCode
+        stationCount
         createdAt
         createdBy
+        status
+        acknowledgements
       }
     }
   `,
@@ -259,10 +259,11 @@ export const queries = {
       dataStats(states: $states, dateFrom: $dateFrom, dateTo: $dateTo) {
         totalRecords
         uniqueStations
-        dateRange { start end }
-        levelStats { min max mean median std }
-        districtStats { district count avgLevel }
-        trendData { date avgLevel recordCount }
+        uniqueStates
+        dateRange { from to }
+        levelStats { count min max mean std }
+        districtStats { district avgLevel stationCount }
+        trendData { date level }
       }
     }
   `,
@@ -270,11 +271,10 @@ export const queries = {
   getCorrelations: `
     query GetCorrelations($state: String) {
       correlations(state: $state) {
-        variable1
-        variable2
-        correlation
-        pValue
-        sampleSize
+        level_rainfall
+        level_temperature
+        level_month
+        rainfall_temperature
       }
     }
   `,
@@ -283,13 +283,11 @@ export const queries = {
     query GetAnomalies($state: String, $threshold: Float) {
       anomalies(state: $state, threshold: $threshold) {
         stationCode
-        stationName
         timestamp
-        value
-        expectedValue
+        level
+        zScore
+        severity
         deviation
-        anomalyScore
-        type
       }
     }
   `,

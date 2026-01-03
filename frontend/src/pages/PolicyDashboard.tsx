@@ -121,13 +121,17 @@ function HeatmapSection({ stateCode }: { stateCode: string }) {
                     <h3 className="font-semibold mb-4">Region Statistics</h3>
                     {regionStats ? (
                         <div className="space-y-3">
-                            <StatRow label="Total Stations" value={regionStats.totalStations} />
-                            <StatRow label="Active Stations" value={regionStats.activeStations} />
-                            <StatRow label="Critical" value={regionStats.criticalCount} color="var(--color-critical)" />
-                            <StatRow label="Warning" value={regionStats.warningCount} color="var(--color-warning)" />
-                            <StatRow label="Normal" value={regionStats.normalCount} color="var(--color-safe)" />
-                            <StatRow label="Avg Level" value={`${regionStats.averageLevel?.toFixed(1) || 0}m`} />
+                            <StatRow label="Total Stations" value={regionStats.total} />
+                            <StatRow label="Critical" value={regionStats.critical} color="var(--color-critical)" />
+                            <StatRow label="Over-Exploited" value={regionStats.overExploited} color="var(--color-warning)" />
+                            <StatRow label="Semi-Critical" value={regionStats.semiCritical} color="#FB923C" />
+                            <StatRow label="Safe" value={regionStats.safe} color="var(--color-safe)" />
+                            <StatRow label="Avg Level" value={`${regionStats.avgLevel?.toFixed(1) || 0}m`} />
                             <div className="flex items-center justify-between pt-2 border-t">
+                                <span className="text-sm">Risk Score</span>
+                                <span className="font-semibold">{regionStats.riskScore}/100</span>
+                            </div>
+                            <div className="flex items-center justify-between">
                                 <span className="text-sm">Trend</span>
                                 <TrendBadge trend={regionStats.trend} />
                             </div>
@@ -142,12 +146,12 @@ function HeatmapSection({ stateCode }: { stateCode: string }) {
                     {districtComparison && districtComparison.length > 0 ? (
                         <div className="space-y-2 max-h-64 overflow-y-auto">
                             {districtComparison.map((d: any, i: number) => (
-                                <div key={d.district} className="flex items-center justify-between py-2 border-b last:border-0">
+                                <div key={d.name || i} className="flex items-center justify-between py-2 border-b last:border-0">
                                     <div className="flex items-center gap-2">
                                         <span className="text-xs font-bold text-secondary w-5">#{i + 1}</span>
-                                        <span className="text-sm font-medium truncate">{d.district}</span>
+                                        <span className="text-sm font-medium truncate">{d.name}</span>
                                     </div>
-                                    <span className="text-sm font-semibold">{d.averageLevel?.toFixed(1)}m</span>
+                                    <span className="text-sm font-semibold">{d.avgLevel?.toFixed(1)}m</span>
                                 </div>
                             ))}
                         </div>
@@ -170,21 +174,20 @@ function HeatmapSection({ stateCode }: { stateCode: string }) {
                         {heatmapData?.map((point: any, i: number) => (
                             <CircleMarker
                                 key={i}
-                                center={[point.latitude, point.longitude]}
-                                radius={Math.max(10, point.stationCount * 3)}
+                                center={[point.lat, point.lng]}
+                                radius={Math.max(8, point.intensity * 15)}
                                 pathOptions={{
-                                    fillColor: getRiskColor(point.riskLevel),
+                                    fillColor: getIntensityColor(point.intensity),
                                     fillOpacity: 0.7,
-                                    color: getRiskColor(point.riskLevel),
+                                    color: getIntensityColor(point.intensity),
                                     weight: 1,
                                 }}
                             >
                                 <Popup>
                                     <div>
                                         <strong>{point.district}</strong>
-                                        <p>Avg Level: {point.averageLevel?.toFixed(1)}m</p>
-                                        <p>Stations: {point.stationCount}</p>
-                                        <p>Risk: {point.riskLevel}</p>
+                                        <p>Level: {point.level?.toFixed(1)}m</p>
+                                        <p>Station: {point.stationCode}</p>
                                     </div>
                                 </Popup>
                             </CircleMarker>
@@ -565,9 +568,12 @@ function TrendBadge({ trend }: { trend?: string }) {
     return <span className="badge badge-info flex items-center gap-1"><Minus size={12} />Stable</span>;
 }
 
-function getRiskColor(level?: string): string {
-    if (level === 'CRITICAL') return '#E63946';
-    if (level === 'HIGH') return '#F4A261';
-    if (level === 'MODERATE') return '#E9C46A';
-    return '#52B788';
+function getIntensityColor(intensity?: number): string {
+    if (intensity == null) return '#52B788';
+    if (intensity >= 0.8) return '#E63946';  // Critical (red)
+    if (intensity >= 0.6) return '#F4A261';  // Severe (orange)
+    if (intensity >= 0.4) return '#E9C46A';  // Moderate (yellow)
+    if (intensity >= 0.2) return '#90BE6D';  // Low (light green)
+    return '#52B788';                         // Safe (green)
 }
+
