@@ -3,6 +3,8 @@ import { ArrowLeft, Droplet, MapPin, Calendar, BarChart3, AlertTriangle, Trendin
 import { useStation, useReadings, usePredictions, useAlerts } from '../hooks/useApi';
 import { getWaterLevelStatus, statusColors, statusLabels } from '../types';
 import { useAppStore } from '../store/appStore';
+import { MapContainer, TileLayer, CircleMarker, Popup } from 'react-leaflet';
+import 'leaflet/dist/leaflet.css';
 
 export default function StationDetailPage() {
     const { code } = useParams<{ code: string }>();
@@ -93,7 +95,9 @@ export default function StationDetailPage() {
                         <DetailItem label="Well Depth" value={station.wellDepth ? `${station.wellDepth}m` : 'N/A'} />
                         <DetailItem
                             label="Last Updated"
-                            value={station.lastUpdated ? new Date(station.lastUpdated).toLocaleDateString() : 'N/A'}
+                            value={station.lastUpdated && !isNaN(new Date(station.lastUpdated).getTime())
+                                ? new Date(station.lastUpdated).toLocaleDateString()
+                                : 'N/A'}
                         />
                     </div>
                 </div>
@@ -259,6 +263,32 @@ export default function StationDetailPage() {
                         <div className="flex items-center gap-2 mb-4">
                             <MapPin size={20} className="text-primary" />
                             <h3 className="font-semibold">Location</h3>
+                        </div>
+                        <div className="h-64 w-full rounded-lg overflow-hidden mb-4 z-0">
+                            <MapContainer
+                                center={[station.location.latitude, station.location.longitude]}
+                                zoom={13}
+                                style={{ height: '100%', width: '100%' }}
+                            >
+                                <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+                                <CircleMarker
+                                    center={[station.location.latitude, station.location.longitude]}
+                                    radius={10}
+                                    pathOptions={{
+                                        fillColor: color,
+                                        fillOpacity: 0.8,
+                                        color: 'white',
+                                        weight: 2,
+                                    }}
+                                >
+                                    <Popup>
+                                        <div className="text-center">
+                                            <p className="font-bold">{station.name}</p>
+                                            <p className="text-xs">{station.location.latitude.toFixed(4)}, {station.location.longitude.toFixed(4)}</p>
+                                        </div>
+                                    </Popup>
+                                </CircleMarker>
+                            </MapContainer>
                         </div>
                         <p className="text-sm text-secondary mb-2">
                             Coordinates: {station.location.latitude.toFixed(6)}, {station.location.longitude.toFixed(6)}

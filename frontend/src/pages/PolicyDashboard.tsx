@@ -220,7 +220,24 @@ function SimulatorSection({ stateCode }: { stateCode: string }) {
             interventions,
             horizonMonths,
         });
-        setResult(res);
+
+        // Transform result to match UI expectations
+        const baselineLevel = res.baseline && res.baseline.length > 0
+            ? res.baseline[res.baseline.length - 1].predictedLevel
+            : 0;
+
+        const projectedLevel = res.scenario && res.scenario.length > 0
+            ? res.scenario[res.scenario.length - 1].predictedLevel
+            : 0;
+
+        setResult({
+            ...res,
+            baselineLevel,
+            projectedLevel,
+            impactPercentage: res.impact?.percentImprovement || 0,
+            timelineMonths: horizonMonths,
+            recommendations: res.impact?.message ? [res.impact.message] : []
+        });
     };
 
     return (

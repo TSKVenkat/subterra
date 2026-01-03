@@ -348,13 +348,22 @@ export const mutations = {
   runScenario: `
     mutation RunScenario($input: ScenarioInput!) {
       runScenario(input: $input) {
-        scenarioId
-        baselineLevel
-        projectedLevel
-        impactPercentage
-        timelineMonths
-        recommendations
-        confidence
+        regionCode
+        baseline {
+          date
+          predictedLevel
+        }
+        scenario {
+          date
+          predictedLevel
+        }
+        impact {
+          levelChange
+          percentImprovement
+          sustainabilityScore
+          message
+        }
+        generatedAt
       }
     }
   `,

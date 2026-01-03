@@ -284,13 +284,13 @@ export class WRISService {
 
         if (readings.length === 0) {
             logger.warn(`No readings to store for ${state}/${district}`);
-            return { inserted: 0 };
+            return { inserted: 0, readings: [] };
         }
 
         const db = getFirestore();
         if (!db) {
             logger.error('Firestore not available');
-            return { inserted: 0 };
+            return { inserted: 0, readings };
         }
 
         const collectionRef = db.collection('readings');
@@ -386,7 +386,7 @@ export class WRISService {
         logger.info(`✅ Stored ${stationCount} stations for ${state}/${district}`);
 
         logger.info(`✅ Stored ${count} readings for ${state}/${district} in Firestore`);
-        return { inserted: count };
+        return { inserted: count, readings };
     }
 
     /**
@@ -451,11 +451,26 @@ export class WRISService {
         }
 
         // 3. If Firestore is empty, fetch from API and store
+        // 3. If Firestore is empty, fetch from API and store
         logger.info(`No Firestore data for ${stationName}, fetching from API...`);
-        await this.fetchAndStoreToFirestore('groundwater', meta.state, meta.district, days);
+        const result = await this.fetchAndStoreToFirestore('groundwater', meta.state, meta.district, days);
 
         // 4. Query Firestore again
-        readings = await this.getReadingsFromFirestore(stationName, days);
+        try {
+            readings = await this.getReadingsFromFirestore(stationName, days);
+        } catch (error) {
+            logger.warn(`Firestore query failed after fetch (likely missing index): ${error.message}`);
+            // Fallback to the data we just fetched
+            if (result.readings) {
+                logger.info(`Using ${result.readings.length} fetched readings as fallback`);
+                // Filter for this specific station
+                readings = result.readings.filter(r =>
+                    r.stationCode === stationCode ||
+                    r.stationName === stationName
+                );
+            }
+        }
+
         return readings;
     }
 }
