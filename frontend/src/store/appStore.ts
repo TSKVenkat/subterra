@@ -1,51 +1,116 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-interface AppState {
-    // User
-    userId: string | null;
-    isLoggedIn: boolean;
+// State/District mapping from Flutter AppConstants
+export const STATE_DISTRICT_MAP: Record<string, string> = {
+    'Karnataka': 'Bangalore Urban',
+    'Maharashtra': 'Pune',
+    'Gujarat': 'Ahmedabad',
+    'Tamil Nadu': 'Chennai',
+    'Kerala': 'Thiruvananthapuram',
+    'West Bengal': 'Kolkata',
+    'Andhra Pradesh': 'Visakhapatnam',
+    'Uttar Pradesh': 'Lucknow',
+    'Rajasthan': 'Jaipur',
+    'Madhya Pradesh': 'Indore',
+    'Telangana': 'Hyderabad',
+    'Delhi': 'New Delhi',
+    'Punjab': 'Jalandhar',
+    'Haryana': 'Karnal',
+    'Bihar': 'Patna',
+    'Odisha': 'Cuttack',
+    'Jharkhand': 'Ranchi',
+    'Uttarakhand': 'Dehradun',
+};
 
-    // Settings
+// Language options
+export const LANGUAGE_NAMES: Record<string, string> = {
+    'en': 'English',
+    'hi': 'हिंदी',
+    'kn': 'ಕನ್ನಡ',
+    'mr': 'मराठी',
+    'ta': 'தமிழ்',
+    'te': 'తెలుగు',
+    'gu': 'ગુજરાતી',
+    'bn': 'বাংলা',
+};
+
+// Water source types
+export type WaterSource = 'groundwater' | 'reservoir' | 'river';
+
+// User roles
+export type UserRole = 'CITIZEN' | 'RESEARCHER' | 'POLICY_MAKER';
+
+interface AppState {
+    // Selection state
     selectedState: string;
-    language: string;
+    selectedDistrict: string;
+    selectedSource: WaterSource;
+    selectedLanguage: string;
+
+    // User state
+    userId: string | null;
+    userRole: UserRole;
+
+    // UI state
+    darkMode: boolean;
     offlineMode: boolean;
-    pushNotifications: boolean;
-    smsNotifications: boolean;
 
     // Actions
-    setUserId: (id: string | null) => void;
     setSelectedState: (state: string) => void;
-    setLanguage: (lang: string) => void;
+    setSelectedSource: (source: WaterSource) => void;
+    setSelectedLanguage: (lang: string) => void;
+    setUserId: (id: string | null) => void;
+    setUserRole: (role: UserRole) => void;
+    toggleDarkMode: () => void;
     toggleOfflineMode: () => void;
-    togglePushNotifications: () => void;
-    toggleSmsNotifications: () => void;
-    logout: () => void;
 }
 
 export const useAppStore = create<AppState>()(
     persist(
         (set) => ({
             // Initial state
+            selectedState: 'Maharashtra',
+            selectedDistrict: 'Pune',
+            selectedSource: 'groundwater',
+            selectedLanguage: 'en',
             userId: null,
-            isLoggedIn: false,
-            selectedState: 'Punjab',
-            language: 'en',
-            offlineMode: true,
-            pushNotifications: true,
-            smsNotifications: false,
+            userRole: 'CITIZEN',
+            darkMode: false,
+            offlineMode: false,
 
             // Actions
-            setUserId: (id) => set({ userId: id, isLoggedIn: !!id }),
-            setSelectedState: (state) => set({ selectedState: state }),
-            setLanguage: (lang) => set({ language: lang }),
-            toggleOfflineMode: () => set((s) => ({ offlineMode: !s.offlineMode })),
-            togglePushNotifications: () => set((s) => ({ pushNotifications: !s.pushNotifications })),
-            toggleSmsNotifications: () => set((s) => ({ smsNotifications: !s.smsNotifications })),
-            logout: () => set({ userId: null, isLoggedIn: false }),
+            setSelectedState: (state) => set({
+                selectedState: state,
+                selectedDistrict: STATE_DISTRICT_MAP[state] || ''
+            }),
+            setSelectedSource: (source) => set({ selectedSource: source }),
+            setSelectedLanguage: (lang) => set({ selectedLanguage: lang }),
+            setUserId: (id) => set({ userId: id }),
+            setUserRole: (role) => set({ userRole: role }),
+            toggleDarkMode: () => set((state) => {
+                const newMode = !state.darkMode;
+                // Apply dark class to document
+                document.documentElement.classList.toggle('dark', newMode);
+                return { darkMode: newMode };
+            }),
+            toggleOfflineMode: () => set((state) => ({ offlineMode: !state.offlineMode })),
         }),
         {
             name: 'subterra-storage',
+            partialize: (state) => ({
+                selectedState: state.selectedState,
+                selectedLanguage: state.selectedLanguage,
+                userRole: state.userRole,
+                darkMode: state.darkMode,
+            }),
         }
     )
 );
+
+// Helper functions for role-based features
+export const RoleFeatures = {
+    showExportFeatures: (role: UserRole) => role === 'RESEARCHER' || role === 'POLICY_MAKER',
+    showPolicyFeatures: (role: UserRole) => role === 'POLICY_MAKER',
+    showResearchFeatures: (role: UserRole) => role === 'RESEARCHER' || role === 'POLICY_MAKER',
+};

@@ -1,194 +1,289 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
-import { Filter, LocateFixed, Plus, Loader2 } from 'lucide-react';
-import L from 'leaflet';
+import { Icon, DivIcon } from 'leaflet';
+import MarkerClusterGroup from 'react-leaflet-cluster';
+import { RefreshCw, Filter, Locate, Droplet, X } from 'lucide-react';
+import { useMapStations } from '../hooks/useApi';
+import { getWaterLevelStatus, statusColors, statusLabels, MapStation } from '../types';
 import 'leaflet/dist/leaflet.css';
-import { useStations } from '../hooks/useApi';
-import { getWaterLevelStatus, statusColors, type Station } from '../types';
 
-// Custom marker icon
-const createIcon = (color: string) => {
-    return L.divIcon({
-        className: 'custom-marker',
-        html: `<div style="
-      width: 24px;
-      height: 24px;
-      background-color: ${color};
-      border: 2px solid white;
-      border-radius: 50%;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.3);
-    "></div>`,
-        iconSize: [24, 24],
-        iconAnchor: [12, 12],
-    });
-};
+// India center coordinates
+const INDIA_CENTER: [number, number] = [20.5937, 78.9629];
+const DEFAULT_ZOOM = 5;
 
-function ResetView() {
-    const map = useMap();
+export default function MapPage() {
+    const { data: stations, isLoading, refetch } = useMapStations();
+    const [selectedStation, setSelectedStation] = useState<MapStation | null>(null);
+    const [showFilter, setShowFilter] = useState(false);
+    const [filterStatus, setFilterStatus] = useState<string>('all');
 
-    const handleReset = () => {
-        map.setView([20.5937, 78.9629], 5);
-    };
+    // Filter stations
+    const filteredStations = useMemo(() => {
+        if (!stations) return [];
+        if (filterStatus === 'all') return stations;
+        return stations.filter(s => getWaterLevelStatus(s.level) === filterStatus);
+    }, [stations, filterStatus]);
 
     return (
-        <button
-            onClick={handleReset}
-            className="absolute top-4 right-4 z-[1000] bg-white p-2 rounded-lg shadow-md hover:bg-gray-100"
-        >
-            <LocateFixed size={20} className="text-gray-600" />
-        </button>
+        <div className="page" style={{ paddingBottom: 0 }}>
+            {/* Header */}
+            <header className="page-header">
+                <h1 className="text-lg font-bold">Water Stations</h1>
+                <div className="flex gap-2">
+                    <button onClick={() => setShowFilter(true)} className="btn-icon">
+                        <Filter size={20} />
+                    </button>
+                    <button onClick={() => refetch()} className="btn-icon" disabled={isLoading}>
+                        <RefreshCw size={20} className={isLoading ? 'animate-spin' : ''} />
+                    </button>
+                </div>
+            </header>
+
+            {/* Map Container */}
+            <div style={{ height: 'calc(100vh - 64px - 64px)', position: 'relative' }}>
+                {isLoading ? (
+                    <div className="h-full flex flex-col items-center justify-center bg-surface-variant">
+                        <div className="spinner mb-4" />
+                        <p className="text-secondary">Loading stations from all states...</p>
+                    </div>
+                ) : (
+                    <MapContainer
+                        center={INDIA_CENTER}
+                        zoom={DEFAULT_ZOOM}
+                        style={{ height: '100%', width: '100%' }}
+                        minZoom={4}
+                        maxZoom={18}
+                    >
+                        <TileLayer
+                            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                        />
+
+                        <MarkerClusterGroup
+                            chunkedLoading
+                            iconCreateFunction={(cluster) => {
+                                return new DivIcon({
+                                    html: `<div class="cluster-marker">${cluster.getChildCount()}</div>`,
+                                    className: 'custom-cluster',
+                                    iconSize: [40, 40],
+                                });
+                            }}
+                        >
+                            {filteredStations.map((station) => (
+                                <StationMarker
+                                    key={station.code}
+                                    station={station}
+                                    onClick={() => setSelectedStation(station)}
+                                />
+                            ))}
+                        </MarkerClusterGroup>
+
+                        <ResetViewButton />
+                    </MapContainer>
+                )}
+
+                {/* Legend */}
+                <Legend />
+
+                {/* Station count */}
+                <div className="absolute top-4 right-4 z-[1000]">
+                    <div className="card py-2 px-3">
+                        <span className="text-sm font-medium">
+                            {filteredStations.length} stations
+                        </span>
+                    </div>
+                </div>
+
+                {/* Selected Station Card */}
+                {selectedStation && (
+                    <StationCard
+                        station={selectedStation}
+                        onClose={() => setSelectedStation(null)}
+                    />
+                )}
+            </div>
+
+            {/* Filter Modal */}
+            {showFilter && (
+                <FilterModal
+                    filterStatus={filterStatus}
+                    setFilterStatus={setFilterStatus}
+                    onClose={() => setShowFilter(false)}
+                />
+            )}
+
+            {/* Report FAB */}
+            <button
+                className="fixed bottom-20 right-4 z-[1000] btn btn-primary shadow-lg"
+                style={{ borderRadius: '24px' }}
+            >
+                <Droplet size={18} />
+                Report
+            </button>
+
+            <style>{`
+                .cluster-marker {
+                    width: 40px;
+                    height: 40px;
+                    background: var(--color-primary);
+                    color: white;
+                    border-radius: 50%;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    font-weight: bold;
+                    font-size: 14px;
+                    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+                }
+                .custom-cluster {
+                    background: transparent !important;
+                }
+                .leaflet-marker-icon {
+                    border: none !important;
+                    background: transparent !important;
+                }
+            `}</style>
+        </div>
     );
 }
 
-export default function MapPage() {
-    const [selectedStation, setSelectedStation] = useState<Station | null>(null);
-    const [statusFilter, setStatusFilter] = useState<string | null>(null);
+function StationMarker({ station, onClick }: { station: MapStation; onClick: () => void }) {
+    const status = getWaterLevelStatus(station.level);
+    const color = statusColors[status];
 
-    // Fetch all stations from API
-    const { data: stations, isLoading, error } = useStations();
-
-    // Filter stations by status
-    const filteredStations = stations?.filter(s => {
-        if (!statusFilter) return true;
-        const level = s.currentLevel || 0;
-        return getWaterLevelStatus(level) === statusFilter;
-    }) || [];
+    const icon = new DivIcon({
+        html: `
+            <div style="
+                width: 32px;
+                height: 32px;
+                background: ${color};
+                border-radius: 50%;
+                border: 3px solid white;
+                box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            ">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="white">
+                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
+                </svg>
+            </div>
+        `,
+        className: '',
+        iconSize: [32, 32],
+        iconAnchor: [16, 16],
+    });
 
     return (
-        <div className="relative h-[calc(100vh-4rem)]">
-            {/* Loading overlay */}
-            {isLoading && (
-                <div className="absolute inset-0 z-[1001] bg-white bg-opacity-75 flex items-center justify-center">
-                    <div className="flex flex-col items-center gap-2">
-                        <Loader2 size={32} className="animate-spin text-[var(--color-primary)]" />
-                        <p className="text-sm text-[var(--color-text-secondary)]">Loading stations...</p>
-                    </div>
+        <Marker
+            position={[station.latitude, station.longitude]}
+            icon={icon}
+            eventHandlers={{ click: onClick }}
+        />
+    );
+}
+
+function Legend() {
+    return (
+        <div className="absolute bottom-4 left-4 z-[1000] card p-3" style={{ minWidth: '140px' }}>
+            <p className="text-xs font-semibold mb-2">Water Level (depth)</p>
+            {(['good', 'normal', 'warning', 'critical'] as const).map((status) => (
+                <div key={status} className="flex items-center gap-2 py-1">
+                    <div
+                        className="w-3 h-3 rounded-full"
+                        style={{ backgroundColor: statusColors[status] }}
+                    />
+                    <span className="text-xs">{statusLabels[status]}</span>
                 </div>
-            )}
+            ))}
+        </div>
+    );
+}
 
-            {/* Error message */}
-            {error && (
-                <div className="absolute top-4 left-1/2 -translate-x-1/2 z-[1001] bg-red-100 text-red-700 px-4 py-2 rounded-lg">
-                    Failed to load stations. Is the backend running?
-                </div>
-            )}
+function StationCard({ station, onClose }: { station: MapStation; onClose: () => void }) {
+    const status = getWaterLevelStatus(station.level);
+    const color = statusColors[status];
 
-            {/* Map */}
-            <MapContainer
-                center={[20.5937, 78.9629]}
-                zoom={5}
-                className="h-full w-full z-0"
-                zoomControl={false}
-            >
-                <TileLayer
-                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                />
-
-                <ResetView />
-
-                {filteredStations.map((station) => {
-                    const level = station.currentLevel || 0;
-                    const status = getWaterLevelStatus(level);
-                    const color = statusColors[status];
-
-                    return (
-                        <Marker
-                            key={station.id}
-                            position={[station.location.latitude, station.location.longitude]}
-                            icon={createIcon(color)}
-                            eventHandlers={{
-                                click: () => setSelectedStation(station),
-                            }}
-                        >
-                            <Popup>
-                                <div className="min-w-[200px]">
-                                    <h3 className="font-semibold text-gray-900">{station.name}</h3>
-                                    <p className="text-xs text-gray-500">Code: {station.code}</p>
-                                    <p className="text-xs text-gray-500">{station.state}, {station.district}</p>
-                                    <div className="mt-2 flex items-center gap-2">
-                                        <span
-                                            className="px-2 py-0.5 rounded text-xs font-medium text-white"
-                                            style={{ backgroundColor: color }}
-                                        >
-                                            {status.toUpperCase()}
-                                        </span>
-                                        <span className="text-sm font-medium">{level.toFixed(1)}m</span>
-                                    </div>
-                                    {station.lastUpdated && (
-                                        <p className="text-xs text-gray-400 mt-1">
-                                            Updated: {new Date(station.lastUpdated).toLocaleDateString()}
-                                        </p>
-                                    )}
-                                </div>
-                            </Popup>
-                        </Marker>
-                    );
-                })}
-            </MapContainer>
-
-            {/* Filter Button */}
-            <div className="absolute top-4 left-4 z-[1000]">
-                <button
-                    onClick={() => setStatusFilter(null)}
-                    className={`bg-white p-2 rounded-lg shadow-md hover:bg-gray-100 flex items-center gap-2 ${!statusFilter ? 'ring-2 ring-[var(--color-primary)]' : ''}`}
+    return (
+        <div className="absolute bottom-24 left-4 right-4 z-[1000] card p-4">
+            <div className="flex items-start gap-3">
+                <div
+                    className="p-2 rounded-lg"
+                    style={{ backgroundColor: `${color}15` }}
                 >
-                    <Filter size={20} className="text-gray-600" />
-                    <span className="text-sm font-medium">
-                        {statusFilter ? `${statusFilter.toUpperCase()} (${filteredStations.length})` : `All (${stations?.length || 0})`}
-                    </span>
+                    <Droplet size={24} style={{ color }} />
+                </div>
+                <div className="flex-1 min-w-0">
+                    <h3 className="font-semibold truncate">{station.name}</h3>
+                    <p className="text-sm text-secondary">{station.state} • {station.district}</p>
+                </div>
+                <button onClick={onClose} className="btn-icon">
+                    <X size={20} />
                 </button>
+            </div>
 
-                {/* Filter dropdown */}
-                <div className="absolute top-12 left-0 bg-white rounded-lg shadow-lg overflow-hidden">
-                    {['critical', 'warning', 'normal', 'good'].map(status => (
+            <div className="flex gap-2 mt-4">
+                <div className="flex-1 p-3 rounded-lg text-center" style={{ backgroundColor: `${color}15` }}>
+                    <p className="text-xs text-secondary">Water Level</p>
+                    <p className="font-bold" style={{ color }}>
+                        {Math.abs(station.level).toFixed(1)}m
+                    </p>
+                </div>
+                <div className="flex-1 p-3 rounded-lg text-center bg-surface-variant">
+                    <p className="text-xs text-secondary">Code</p>
+                    <p className="font-bold text-sm truncate">
+                        {station.code.length > 12 ? station.code.slice(0, 12) + '...' : station.code}
+                    </p>
+                </div>
+            </div>
+
+            <p className="text-xs text-secondary mt-3">
+                Last updated: {station.timestamp.toLocaleDateString()} {station.timestamp.toLocaleTimeString()}
+            </p>
+        </div>
+    );
+}
+
+function FilterModal({ filterStatus, setFilterStatus, onClose }: {
+    filterStatus: string;
+    setFilterStatus: (s: string) => void;
+    onClose: () => void;
+}) {
+    return (
+        <div className="fixed inset-0 bg-black/50 z-[2000] flex items-end">
+            <div className="w-full bg-surface rounded-t-2xl p-6">
+                <h2 className="text-lg font-bold mb-4">Filter Stations</h2>
+
+                <div className="flex flex-wrap gap-2 mb-6">
+                    {['all', 'good', 'normal', 'warning', 'critical'].map((status) => (
                         <button
                             key={status}
-                            onClick={() => setStatusFilter(statusFilter === status ? null : status)}
-                            className={`w-full px-4 py-2 text-left text-sm hover:bg-gray-50 flex items-center gap-2 ${statusFilter === status ? 'bg-gray-100' : ''}`}
+                            onClick={() => setFilterStatus(status)}
+                            className={`chip ${filterStatus === status ? 'active' : ''}`}
                         >
-                            <div className="w-3 h-3 rounded-full" style={{ backgroundColor: statusColors[status as keyof typeof statusColors] }} />
-                            {status.charAt(0).toUpperCase() + status.slice(1)}
+                            {status === 'all' ? 'All' : statusLabels[status as keyof typeof statusLabels]}
                         </button>
                     ))}
                 </div>
-            </div>
 
-            {/* Legend */}
-            <div className="absolute bottom-20 left-4 z-[1000] bg-white p-3 rounded-lg shadow-md">
-                <p className="text-xs font-semibold text-gray-700 mb-2">Water Level</p>
-                <div className="space-y-1">
-                    <LegendItem color={statusColors.good} label="Good (> -5m)" />
-                    <LegendItem color={statusColors.normal} label="Normal (-5 to -10m)" />
-                    <LegendItem color={statusColors.warning} label="Warning (-10 to -15m)" />
-                    <LegendItem color={statusColors.critical} label="Critical (< -15m)" />
-                </div>
+                <button onClick={onClose} className="btn btn-primary w-full">
+                    Apply
+                </button>
             </div>
-
-            {/* Station count badge */}
-            <div className="absolute bottom-20 right-4 z-[1000] bg-white px-3 py-2 rounded-lg shadow-md">
-                <p className="text-sm font-medium text-[var(--color-text)]">
-                    {filteredStations.length} stations
-                </p>
-            </div>
-
-            {/* FAB */}
-            <button className="absolute bottom-36 right-4 z-[1000] bg-[var(--color-primary)] text-white p-4 rounded-full shadow-lg hover:bg-[var(--color-primary-dark)] flex items-center gap-2">
-                <Plus size={20} />
-                <span className="text-sm font-medium">Report</span>
-            </button>
         </div>
     );
 }
 
-function LegendItem({ color, label }: { color: string; label: string }) {
+function ResetViewButton() {
+    const map = useMap();
+
     return (
-        <div className="flex items-center gap-2">
-            <div
-                className="w-3 h-3 rounded-full"
-                style={{ backgroundColor: color }}
-            />
-            <span className="text-xs text-gray-600">{label}</span>
-        </div>
+        <button
+            onClick={() => map.setView(INDIA_CENTER, DEFAULT_ZOOM)}
+            className="absolute top-4 left-4 z-[1000] btn-icon bg-surface shadow-md"
+            style={{ borderRadius: '8px' }}
+        >
+            <Locate size={20} />
+        </button>
     );
 }

@@ -3,14 +3,12 @@ import { GraphQLClient } from 'graphql-request';
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/graphql';
 
 export const graphqlClient = new GraphQLClient(API_URL, {
-    headers: {
-        // Authorization header will be added when user logs in
-    },
+  headers: {},
 });
 
 // Queries
 export const queries = {
-    getStations: `
+  getStations: `
     query GetStations($state: String, $district: String, $limit: Int) {
       stations(state: $state, district: $district, limit: $limit) {
         id
@@ -28,11 +26,12 @@ export const queries = {
     }
   `,
 
-    getReadings: `
+  getReadings: `
     query GetReadings($stationCode: String!, $days: Int) {
       readings(stationCode: $stationCode, days: $days) {
         id
         stationCode
+        stationName
         level
         unit
         timestamp
@@ -41,7 +40,38 @@ export const queries = {
     }
   `,
 
-    getPredictions: `
+  // New: Get readings by source type (groundwater/reservoir/river)
+  getReadingsBySource: `
+    query GetReadingsBySource($state: String!, $district: String, $source: String!, $days: Int) {
+      readingsBySource(state: $state, district: $district, source: $source, days: $days) {
+        id
+        stationCode
+        stationName
+        level
+        unit
+        timestamp
+        source
+      }
+    }
+  `,
+
+  // New: Get readings for map (from multiple states)
+  getMapReadings: `
+    query GetMapReadings($states: [String!]!) {
+      mapReadings(states: $states) {
+        stationCode
+        stationName
+        level
+        timestamp
+        state
+        district
+        latitude
+        longitude
+      }
+    }
+  `,
+
+  getPredictions: `
     query GetPredictions($stationCode: String!, $horizon: Int) {
       predictions(stationCode: $stationCode, horizon: $horizon) {
         stationCode
@@ -55,9 +85,9 @@ export const queries = {
     }
   `,
 
-    getInsight: `
-    query GetInsight($stateCode: String!, $language: String) {
-      insight(stateCode: $stateCode, language: $language) {
+  getInsight: `
+    query GetInsight($stateCode: String!, $language: String, $type: String) {
+      insight(stateCode: $stateCode, language: $language, type: $type) {
         stateCode
         content
         summary
@@ -69,7 +99,7 @@ export const queries = {
     }
   `,
 
-    getStateStats: `
+  getStateStats: `
     query GetStateStats($stateCode: String!) {
       stateStats(stateCode: $stateCode) {
         stateCode
@@ -82,7 +112,7 @@ export const queries = {
     }
   `,
 
-    getAlerts: `
+  getAlerts: `
     query GetAlerts($userId: ID!) {
       alerts(userId: $userId) {
         id
@@ -93,6 +123,7 @@ export const queries = {
         threshold
         alertType
         active
+        smsEnabled
         createdAt
         lastTriggered
       }
@@ -102,7 +133,7 @@ export const queries = {
 
 // Mutations
 export const mutations = {
-    createAlert: `
+  createAlert: `
     mutation CreateAlert($userId: ID!, $input: AlertInput!) {
       createAlert(userId: $userId, input: $input) {
         id
@@ -113,18 +144,28 @@ export const mutations = {
         threshold
         alertType
         active
+        smsEnabled
         createdAt
       }
     }
   `,
 
-    deleteAlert: `
+  updateAlert: `
+    mutation UpdateAlert($id: ID!, $active: Boolean!) {
+      updateAlert(id: $id, active: $active) {
+        id
+        active
+      }
+    }
+  `,
+
+  deleteAlert: `
     mutation DeleteAlert($id: ID!) {
       deleteAlert(id: $id)
     }
   `,
 
-    submitReport: `
+  submitReport: `
     mutation SubmitReport($userId: ID!, $input: ReportInput!) {
       submitReport(userId: $userId, input: $input) {
         id
