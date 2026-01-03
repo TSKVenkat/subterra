@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { RefreshCw, ChevronDown, Droplet, BarChart3, Waves, Activity, Map as MapIcon, Bell, FileText } from 'lucide-react';
 import { useStations, useReadingsBySource } from '../hooks/useApi';
-import { useAppStore, STATE_DISTRICT_MAP, WaterSource } from '../store/appStore';
-import { getWaterLevelStatus, statusColors, WaterReading } from '../types';
+import { useAppStore, STATE_DISTRICT_MAP, type WaterSource } from '../store/appStore';
+import { getWaterLevelStatus, statusColors, type WaterReading } from '../types';
 import { Link } from 'react-router-dom';
 
 // Source icons and colors
@@ -20,7 +20,7 @@ export default function HomePage() {
     const district = STATE_DISTRICT_MAP[selectedState] || '';
 
     // Fetch stations for the selected state
-    const { data: stations, isLoading: stationsLoading, refetch: refetchStations } = useStations(selectedState);
+    const { isLoading: stationsLoading, refetch: refetchStations } = useStations(selectedState);
 
     // Fetch readings by source type
     const { data: readings, isLoading: readingsLoading, refetch: refetchReadings } = useReadingsBySource(

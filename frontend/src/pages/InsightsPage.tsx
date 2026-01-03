@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Globe, RefreshCw, Sparkles, Calendar, FileText, Lightbulb, ChevronDown, CheckCircle } from 'lucide-react';
-import { useInsight, useStations } from '../hooks/useApi';
+import { Globe, Sparkles, Calendar, FileText, Lightbulb, ChevronDown, CheckCircle } from 'lucide-react';
+import { useInsight, useSeasonalReport, usePolicyRecommendations, useStations } from '../hooks/useApi';
 import { useAppStore, STATE_DISTRICT_MAP, LANGUAGE_NAMES } from '../store/appStore';
 
 type InsightType = 'state' | 'seasonal' | 'policy';
@@ -18,12 +18,38 @@ export default function InsightsPage() {
 
     const states = Object.keys(STATE_DISTRICT_MAP);
 
-    // Fetch insight
-    const { data: insight, isLoading, refetch, isFetching } = useInsight(
-        selectedState || 'ALL',
-        insightType,
-        selectedLanguage
-    );
+    // Fetch insights (hooks must be called unconditionally)
+    const stateInsight = useInsight(selectedState || 'ALL', selectedLanguage);
+    const seasonalReport = useSeasonalReport(selectedState || 'ALL', selectedLanguage);
+    const policyRecommendations = usePolicyRecommendations(selectedState || 'ALL', selectedLanguage);
+
+    // Select data based on type
+    let insight;
+    let isLoading;
+    let refetch;
+    let isFetching;
+
+    switch (insightType) {
+        case 'seasonal':
+            insight = seasonalReport.data;
+            isLoading = seasonalReport.isLoading;
+            refetch = seasonalReport.refetch;
+            isFetching = seasonalReport.isFetching;
+            break;
+        case 'policy':
+            insight = policyRecommendations.data;
+            isLoading = policyRecommendations.isLoading;
+            refetch = policyRecommendations.refetch;
+            isFetching = policyRecommendations.isFetching;
+            break;
+        case 'state':
+        default:
+            insight = stateInsight.data;
+            isLoading = stateInsight.isLoading;
+            refetch = stateInsight.refetch;
+            isFetching = stateInsight.isFetching;
+            break;
+    }
 
     // Fetch stations for data-driven fallback
     const { data: stations } = useStations(selectedState);
@@ -66,8 +92,8 @@ export default function InsightsPage() {
                             key={id}
                             onClick={() => setInsightType(id)}
                             className={`flex flex-col items-center gap-2 p-3 rounded-xl border-2 transition-all ${insightType === id
-                                    ? 'border-primary bg-primary/10 text-primary'
-                                    : 'border-transparent bg-surface-variant text-secondary'
+                                ? 'border-primary bg-primary/10 text-primary'
+                                : 'border-transparent bg-surface-variant text-secondary'
                                 }`}
                         >
                             <Icon size={20} />
@@ -112,7 +138,7 @@ export default function InsightsPage() {
                 ) : insight ? (
                     <InsightCard insight={insight} />
                 ) : stations && stations.length > 0 ? (
-                    <DataDrivenInsight stations={stations} state={selectedState} />
+                    <DataDrivenInsight stations={stations} />
                 ) : (
                     <div className="card p-6 text-center text-secondary">
                         <Sparkles size={40} className="mx-auto mb-3 opacity-40" />
@@ -219,7 +245,7 @@ function InsightCard({ insight }: { insight: any }) {
     );
 }
 
-function DataDrivenInsight({ stations, state }: { stations: any[]; state: string }) {
+function DataDrivenInsight({ stations }: { stations: any[] }) {
     const statesSet = new Set(stations.map(s => s.state));
     const districtsSet = new Set(stations.map(s => s.district));
 

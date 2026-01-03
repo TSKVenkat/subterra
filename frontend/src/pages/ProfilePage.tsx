@@ -1,5 +1,5 @@
 import { User, Moon, Wifi, Bell, Database, Trash2, ChevronRight, LogOut, Info, Shield, FileText } from 'lucide-react';
-import { useAppStore, RoleFeatures, UserRole, LANGUAGE_NAMES } from '../store/appStore';
+import { useAppStore, RoleFeatures, type UserRole, LANGUAGE_NAMES } from '../store/appStore';
 
 const roles: { id: UserRole; label: string; description: string }[] = [
     { id: 'CITIZEN', label: 'Citizen', description: 'Basic water monitoring' },
@@ -46,13 +46,13 @@ export default function ProfilePage() {
                                 key={role.id}
                                 onClick={() => setUserRole(role.id)}
                                 className={`w-full card p-4 flex items-center gap-3 text-left transition-all ${userRole === role.id
-                                        ? 'border-2 border-primary bg-primary/5'
-                                        : 'border-2 border-transparent'
+                                    ? 'border-2 border-primary bg-primary/5'
+                                    : 'border-2 border-transparent'
                                     }`}
                             >
                                 <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${userRole === role.id
-                                        ? 'border-primary bg-primary'
-                                        : 'border-gray-300'
+                                    ? 'border-primary bg-primary'
+                                    : 'border-gray-300'
                                     }`}>
                                     {userRole === role.id && (
                                         <div className="w-2 h-2 rounded-full bg-white" />

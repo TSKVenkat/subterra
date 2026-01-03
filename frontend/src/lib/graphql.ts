@@ -26,6 +26,24 @@ export const queries = {
     }
   `,
 
+  getStationByCode: `
+    query GetStationByCode($code: String!) {
+      stationByCode(code: $code) {
+        id
+        code
+        name
+        location { latitude longitude }
+        state
+        district
+        wellType
+        wellDepth
+        currentLevel
+        lastUpdated
+        source
+      }
+    }
+  `,
+
   getReadings: `
     query GetReadings($stationCode: String!, $days: Int) {
       readings(stationCode: $stationCode, days: $days) {
@@ -40,7 +58,6 @@ export const queries = {
     }
   `,
 
-  // New: Get readings by source type (groundwater/reservoir/river)
   getReadingsBySource: `
     query GetReadingsBySource($state: String!, $district: String, $source: String!, $days: Int) {
       readingsBySource(state: $state, district: $district, source: $source, days: $days) {
@@ -51,22 +68,6 @@ export const queries = {
         unit
         timestamp
         source
-      }
-    }
-  `,
-
-  // New: Get readings for map (from multiple states)
-  getMapReadings: `
-    query GetMapReadings($states: [String!]!) {
-      mapReadings(states: $states) {
-        stationCode
-        stationName
-        level
-        timestamp
-        state
-        district
-        latitude
-        longitude
       }
     }
   `,
@@ -86,8 +87,36 @@ export const queries = {
   `,
 
   getInsight: `
-    query GetInsight($stateCode: String!, $language: String, $type: String) {
-      insight(stateCode: $stateCode, language: $language, type: $type) {
+    query GetInsight($stateCode: String!, $language: String) {
+      insight(stateCode: $stateCode, language: $language) {
+        stateCode
+        content
+        summary
+        recommendations
+        riskLevel
+        generatedAt
+        language
+      }
+    }
+  `,
+
+  getSeasonalReport: `
+    query GetSeasonalReport($stateCode: String!, $language: String) {
+      seasonalReport(stateCode: $stateCode, language: $language) {
+        stateCode
+        content
+        summary
+        recommendations
+        riskLevel
+        generatedAt
+        language
+      }
+    }
+  `,
+
+  getPolicyRecommendations: `
+    query GetPolicyRecommendations($stateCode: String!, $language: String) {
+      policyRecommendations(stateCode: $stateCode, language: $language) {
         stateCode
         content
         summary
@@ -126,6 +155,141 @@ export const queries = {
         smsEnabled
         createdAt
         lastTriggered
+      }
+    }
+  `,
+
+  // Policy Maker Queries
+  getRegionStats: `
+    query GetRegionStats($level: String!, $code: String!) {
+      regionStats(level: $level, code: $code) {
+        regionCode
+        regionName
+        level
+        totalStations
+        activeStations
+        criticalCount
+        warningCount
+        normalCount
+        averageLevel
+        trend
+        lastUpdated
+      }
+    }
+  `,
+
+  getHeatmapData: `
+    query GetHeatmapData($stateCode: String!) {
+      heatmapData(stateCode: $stateCode) {
+        district
+        latitude
+        longitude
+        averageLevel
+        stationCount
+        riskLevel
+        trend
+      }
+    }
+  `,
+
+  getDistrictComparison: `
+    query GetDistrictComparison($stateCode: String!) {
+      districtComparison(stateCode: $stateCode) {
+        district
+        averageLevel
+        stationCount
+        criticalCount
+        trend
+        rank
+      }
+    }
+  `,
+
+  getBulkAlerts: `
+    query GetBulkAlerts($regionCode: String!, $status: String) {
+      bulkAlerts(regionCode: $regionCode, status: $status) {
+        id
+        regionCode
+        level
+        title
+        message
+        status
+        affectedStations
+        acknowledgedCount
+        createdAt
+        createdBy
+      }
+    }
+  `,
+
+  getReports: `
+    query GetReports($state: String, $status: String, $userId: String) {
+      reports(state: $state, status: $status, userId: $userId) {
+        id
+        userId
+        location { latitude longitude }
+        state
+        district
+        reportType
+        description
+        photoUrl
+        status
+        createdAt
+      }
+    }
+  `,
+
+  // Research Queries
+  getDataset: `
+    query GetDataset($states: [String!], $districts: [String!], $dateFrom: String, $dateTo: String, $limit: Int) {
+      dataset(states: $states, districts: $districts, dateFrom: $dateFrom, dateTo: $dateTo, limit: $limit) {
+        id
+        stationCode
+        stationName
+        level
+        unit
+        timestamp
+        source
+      }
+    }
+  `,
+
+  getDataStats: `
+    query GetDataStats($states: [String!], $dateFrom: String, $dateTo: String) {
+      dataStats(states: $states, dateFrom: $dateFrom, dateTo: $dateTo) {
+        totalRecords
+        uniqueStations
+        dateRange { start end }
+        levelStats { min max mean median std }
+        districtStats { district count avgLevel }
+        trendData { date avgLevel recordCount }
+      }
+    }
+  `,
+
+  getCorrelations: `
+    query GetCorrelations($state: String) {
+      correlations(state: $state) {
+        variable1
+        variable2
+        correlation
+        pValue
+        sampleSize
+      }
+    }
+  `,
+
+  getAnomalies: `
+    query GetAnomalies($state: String, $threshold: Float) {
+      anomalies(state: $state, threshold: $threshold) {
+        stationCode
+        stationName
+        timestamp
+        value
+        expectedValue
+        deviation
+        anomalyScore
+        type
       }
     }
   `,
@@ -171,10 +335,88 @@ export const mutations = {
         id
         userId
         location { latitude longitude }
+        state
+        district
         reportType
         description
+        photoUrl
         status
         createdAt
+      }
+    }
+  `,
+
+  // Policy Mutations
+  runScenario: `
+    mutation RunScenario($input: ScenarioInput!) {
+      runScenario(input: $input) {
+        scenarioId
+        baselineLevel
+        projectedLevel
+        impactPercentage
+        timelineMonths
+        recommendations
+        confidence
+      }
+    }
+  `,
+
+  createBulkAlert: `
+    mutation CreateBulkAlert($userId: ID!, $input: BulkAlertInput!) {
+      createBulkAlert(userId: $userId, input: $input) {
+        id
+        regionCode
+        level
+        title
+        message
+        status
+        affectedStations
+        createdAt
+      }
+    }
+  `,
+
+  generatePolicyBrief: `
+    mutation GeneratePolicyBrief($regionCode: String!) {
+      generatePolicyBrief(regionCode: $regionCode)
+    }
+  `,
+
+  policyAgentChat: `
+    mutation PolicyAgentChat($message: String!, $context: String) {
+      policyAgentChat(message: $message, context: $context) {
+        response
+        toolsCalled
+        error
+      }
+    }
+  `,
+
+  // Research Mutations
+  generateAPIKey: `
+    mutation GenerateAPIKey($userId: ID!) {
+      generateAPIKey(userId: $userId) {
+        key
+        userId
+        role
+        dailyLimit
+        createdAt
+      }
+    }
+  `,
+
+  revokeAPIKey: `
+    mutation RevokeAPIKey($apiKey: String!, $userId: ID!) {
+      revokeAPIKey(apiKey: $apiKey, userId: $userId)
+    }
+  `,
+
+  researchAgentChat: `
+    mutation ResearchAgentChat($message: String!, $context: String) {
+      researchAgentChat(message: $message, context: $context) {
+        response
+        toolsCalled
+        error
       }
     }
   `,

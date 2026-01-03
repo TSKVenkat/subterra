@@ -138,7 +138,7 @@ function ActiveAlertsTab({ alerts, isLoading, onDelete, onCreate }: {
     );
 }
 
-function SubscriptionsTab({ alerts, isLoading, onToggle, onEdit, onDelete, onCreate }: {
+function SubscriptionsTab({ alerts, isLoading, onToggle, onEdit, onDelete }: {
     alerts?: Alert[];
     isLoading: boolean;
     onToggle: (id: string, active: boolean) => void;

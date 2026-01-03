@@ -1,10 +1,10 @@
 import { useState, useMemo } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
-import { Icon, DivIcon } from 'leaflet';
+import { MapContainer, TileLayer, Marker, useMap } from 'react-leaflet';
+import { DivIcon } from 'leaflet';
 import MarkerClusterGroup from 'react-leaflet-cluster';
 import { RefreshCw, Filter, Locate, Droplet, X } from 'lucide-react';
 import { useMapStations } from '../hooks/useApi';
-import { getWaterLevelStatus, statusColors, statusLabels, MapStation } from '../types';
+import { getWaterLevelStatus, statusColors, statusLabels, type MapStation } from '../types';
 import 'leaflet/dist/leaflet.css';
 
 // India center coordinates
@@ -61,7 +61,7 @@ export default function MapPage() {
 
                         <MarkerClusterGroup
                             chunkedLoading
-                            iconCreateFunction={(cluster) => {
+                            iconCreateFunction={(cluster: any) => {
                                 return new DivIcon({
                                     html: `<div class="cluster-marker">${cluster.getChildCount()}</div>`,
                                     className: 'custom-cluster',
