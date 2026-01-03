@@ -38,8 +38,8 @@ export const LANGUAGE_NAMES: Record<string, string> = {
 // Water source types
 export type WaterSource = 'groundwater' | 'reservoir' | 'river';
 
-// User roles
-export type UserRole = 'CITIZEN' | 'RESEARCHER' | 'POLICY_MAKER';
+// User roles - Updated to match Flutter
+export type UserRole = 'CITIZEN' | 'RESEARCHER' | 'POLICYMAKER';
 
 interface AppState {
     // Selection state
@@ -56,6 +56,13 @@ interface AppState {
     darkMode: boolean;
     offlineMode: boolean;
 
+    // Notification state
+    pushNotifications: boolean;
+    smsNotifications: boolean;
+
+    // Sync state
+    lastSyncTime: Date | null;
+
     // Actions
     setSelectedState: (state: string) => void;
     setSelectedSource: (source: WaterSource) => void;
@@ -64,6 +71,9 @@ interface AppState {
     setUserRole: (role: UserRole) => void;
     toggleDarkMode: () => void;
     toggleOfflineMode: () => void;
+    togglePushNotifications: () => void;
+    toggleSmsNotifications: () => void;
+    syncData: () => void;
 }
 
 export const useAppStore = create<AppState>()(
@@ -78,6 +88,9 @@ export const useAppStore = create<AppState>()(
             userRole: 'CITIZEN',
             darkMode: false,
             offlineMode: false,
+            pushNotifications: true,
+            smsNotifications: false,
+            lastSyncTime: null,
 
             // Actions
             setSelectedState: (state) => set({
@@ -95,6 +108,9 @@ export const useAppStore = create<AppState>()(
                 return { darkMode: newMode };
             }),
             toggleOfflineMode: () => set((state) => ({ offlineMode: !state.offlineMode })),
+            togglePushNotifications: () => set((state) => ({ pushNotifications: !state.pushNotifications })),
+            toggleSmsNotifications: () => set((state) => ({ smsNotifications: !state.smsNotifications })),
+            syncData: () => set({ lastSyncTime: new Date() }),
         }),
         {
             name: 'subterra-storage',
@@ -103,6 +119,10 @@ export const useAppStore = create<AppState>()(
                 selectedLanguage: state.selectedLanguage,
                 userRole: state.userRole,
                 darkMode: state.darkMode,
+                offlineMode: state.offlineMode,
+                pushNotifications: state.pushNotifications,
+                smsNotifications: state.smsNotifications,
+                lastSyncTime: state.lastSyncTime,
             }),
         }
     )
@@ -110,7 +130,7 @@ export const useAppStore = create<AppState>()(
 
 // Helper functions for role-based features
 export const RoleFeatures = {
-    showExportFeatures: (role: UserRole) => role === 'RESEARCHER' || role === 'POLICY_MAKER',
-    showPolicyFeatures: (role: UserRole) => role === 'POLICY_MAKER',
-    showResearchFeatures: (role: UserRole) => role === 'RESEARCHER' || role === 'POLICY_MAKER',
+    showExportFeatures: (role: UserRole) => role === 'RESEARCHER' || role === 'POLICYMAKER',
+    showPolicyFeatures: (role: UserRole) => role === 'POLICYMAKER',
+    showResearchFeatures: (role: UserRole) => role === 'RESEARCHER' || role === 'POLICYMAKER',
 };

@@ -1,19 +1,21 @@
 import { useState } from 'react';
-import { RefreshCw, ChevronDown, Droplet, BarChart3, Waves, Activity, Map as MapIcon, Bell, FileText } from 'lucide-react';
+import { RefreshCw, ChevronDown, Droplet, BarChart3, Waves, Activity, Map as MapIcon, Bell, FileText, ChevronRight } from 'lucide-react';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area } from 'recharts';
 import { useStations, useReadingsBySource } from '../hooks/useApi';
 import { useAppStore, STATE_DISTRICT_MAP, type WaterSource } from '../store/appStore';
 import { getWaterLevelStatus, statusColors, type WaterReading } from '../types';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 // Source icons and colors
 const sourceConfig: Record<WaterSource, { label: string; icon: typeof Droplet; color: string }> = {
-    groundwater: { label: 'Groundwater', icon: Droplet, color: '#2196F3' },
-    reservoir: { label: 'Reservoir', icon: Waves, color: '#4CAF50' },
-    river: { label: 'River', icon: Activity, color: '#00BCD4' },
+    groundwater: { label: 'Groundwater', icon: Droplet, color: '#0077B6' },
+    reservoir: { label: 'Reservoir', icon: Waves, color: '#2D6A4F' },
+    river: { label: 'River', icon: Activity, color: '#00B4D8' },
 };
 
 export default function HomePage() {
-    const { selectedState, setSelectedState, selectedSource, setSelectedSource } = useAppStore();
+    const navigate = useNavigate();
+    const { selectedState, setSelectedState, selectedSource, setSelectedSource, userRole } = useAppStore();
     const [isRefreshing, setIsRefreshing] = useState(false);
 
     const states = Object.keys(STATE_DISTRICT_MAP);
@@ -37,14 +39,17 @@ export default function HomePage() {
     };
 
     // Calculate stats from readings
-    const uniqueStations = readings ? new Set(readings.map(r => r.stationCode)).size : 0;
+    const uniqueStations = readings ? new Set(readings.map((r: WaterReading) => r.stationCode)).size : 0;
     const totalReadings = readings?.length || 0;
     const avgLevel = readings && readings.length > 0
-        ? readings.reduce((sum, r) => sum + Math.abs(r.level), 0) / readings.length
+        ? readings.reduce((sum: number, r: WaterReading) => sum + Math.abs(r.level), 0) / readings.length
         : 0;
 
     // Get recent/unique station readings for the list
     const stationReadings = getUniqueStationReadings(readings || []);
+
+    // Prepare chart data
+    const chartData = prepareChartData(readings || []);
 
     return (
         <div className="page">
@@ -58,7 +63,7 @@ export default function HomePage() {
                 >
                     <RefreshCw
                         size={20}
-                        className={`text-secondary ${isRefreshing ? 'animate-spin' : ''}`}
+                        className={`text-text-secondary ${isRefreshing ? 'animate-spin' : ''}`}
                     />
                 </button>
             </header>
@@ -78,7 +83,7 @@ export default function HomePage() {
                         </select>
                         <ChevronDown
                             size={20}
-                            className="absolute right-3 top-1/2 -translate-y-1/2 text-secondary pointer-events-none"
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-text-secondary pointer-events-none"
                         />
                     </div>
                 </div>
@@ -122,48 +127,96 @@ export default function HomePage() {
                                 icon={<Droplet size={20} />}
                                 value={uniqueStations.toString()}
                                 label="Stations"
-                                color="var(--color-primary)"
+                                color="rgb(0 119 182)"
                             />
                             <StatCard
                                 icon={<BarChart3 size={20} />}
                                 value={totalReadings.toString()}
                                 label="Readings"
-                                color="var(--color-safe)"
+                                color="rgb(82 183 136)"
                             />
                             <StatCard
                                 icon={<Activity size={20} />}
                                 value={readings?.length ? `${avgLevel.toFixed(1)}m` : 'N/A'}
                                 label="Avg Level"
-                                color="var(--color-primary)"
+                                color="rgb(0 119 182)"
                             />
                         </>
                     )}
                 </div>
 
-                {/* Water Level Chart */}
-                <div className="card mb-6">
-                    <div className="card-header">
+                {/* Water Level Chart - Now using Recharts Line Chart */}
+                <div className="card mb-6 p-4">
+                    <div className="flex justify-between items-start mb-4">
                         <div>
-                            <h2 className="font-semibold">Water Level Trend</h2>
-                            <p className="text-xs text-secondary">
+                            <h2 className="font-semibold text-lg">Water Level Trend</h2>
+                            <p className="text-xs text-text-secondary">
                                 {readings?.length || 0} readings from {selectedState}
                             </p>
                         </div>
                         {readings && readings.length > 0 && (
-                            <span className="badge badge-safe">
+                            <span className="px-2 py-1 rounded-lg text-xs font-medium bg-safe/10 text-safe">
                                 {uniqueStations} stations
                             </span>
                         )}
                     </div>
 
                     {readingsLoading ? (
-                        <div className="h-40 flex items-center justify-center">
+                        <div className="h-48 flex items-center justify-center">
                             <div className="spinner" />
                         </div>
-                    ) : readings && readings.length > 0 ? (
-                        <SimpleChart readings={readings} />
+                    ) : chartData.length > 0 ? (
+                        <div className="h-48">
+                            <ResponsiveContainer width="100%" height="100%">
+                                <LineChart data={chartData} margin={{ top: 5, right: 5, left: -20, bottom: 5 }}>
+                                    <defs>
+                                        <linearGradient id="colorLevel" x1="0" y1="0" x2="0" y2="1">
+                                            <stop offset="5%" stopColor="#0077B6" stopOpacity={0.3} />
+                                            <stop offset="95%" stopColor="#0077B6" stopOpacity={0} />
+                                        </linearGradient>
+                                    </defs>
+                                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.1)" />
+                                    <XAxis
+                                        dataKey="time"
+                                        tick={{ fontSize: 10 }}
+                                        stroke="rgb(108 117 125)"
+                                        tickLine={false}
+                                    />
+                                    <YAxis
+                                        tick={{ fontSize: 10 }}
+                                        stroke="rgb(108 117 125)"
+                                        tickLine={false}
+                                        tickFormatter={(value) => `${value}m`}
+                                    />
+                                    <Tooltip
+                                        contentStyle={{
+                                            background: 'rgb(255 255 255)',
+                                            border: '1px solid rgb(222 226 230)',
+                                            borderRadius: '8px',
+                                            fontSize: '12px'
+                                        }}
+                                        formatter={(value) => [`${(value as number)?.toFixed(2) ?? 0}m`, 'Level']}
+                                        labelFormatter={(label) => `Time: ${label}`}
+                                    />
+                                    <Area
+                                        type="monotone"
+                                        dataKey="level"
+                                        stroke="transparent"
+                                        fill="url(#colorLevel)"
+                                    />
+                                    <Line
+                                        type="monotone"
+                                        dataKey="level"
+                                        stroke="#0077B6"
+                                        strokeWidth={2}
+                                        dot={{ r: 3, fill: '#0077B6', strokeWidth: 0 }}
+                                        activeDot={{ r: 5, fill: '#0077B6', stroke: '#fff', strokeWidth: 2 }}
+                                    />
+                                </LineChart>
+                            </ResponsiveContainer>
+                        </div>
                     ) : (
-                        <div className="h-40 flex flex-col items-center justify-center text-secondary">
+                        <div className="h-48 flex flex-col items-center justify-center text-text-secondary">
                             <Activity size={40} className="opacity-40 mb-2" />
                             <p>No readings available</p>
                         </div>
@@ -174,8 +227,9 @@ export default function HomePage() {
                 <div className="mb-6">
                     <div className="flex justify-between items-center mb-3">
                         <h2 className="font-semibold">Stations ({stationReadings.length})</h2>
-                        <Link to="/map" className="text-sm text-primary font-medium">
+                        <Link to="/map" className="text-sm text-primary font-medium flex items-center gap-1">
                             View all on map
+                            <ChevronRight size={16} />
                         </Link>
                     </div>
 
@@ -187,7 +241,11 @@ export default function HomePage() {
                     ) : stationReadings.length > 0 ? (
                         <div className="space-y-2">
                             {stationReadings.slice(0, 5).map((reading) => (
-                                <StationCard key={reading.stationCode} reading={reading} />
+                                <StationCard
+                                    key={reading.stationCode}
+                                    reading={reading}
+                                    onClick={() => navigate(`/station/${reading.stationCode}`)}
+                                />
                             ))}
                             {stationReadings.length > 5 && (
                                 <Link
@@ -202,7 +260,7 @@ export default function HomePage() {
                             )}
                         </div>
                     ) : (
-                        <div className="card p-6 text-center text-secondary">
+                        <div className="card p-6 text-center text-text-secondary">
                             No stations found for {selectedState}
                         </div>
                     )}
@@ -212,50 +270,83 @@ export default function HomePage() {
                 <div className="mb-6">
                     <h2 className="font-semibold mb-3">Quick Actions</h2>
                     <div className="grid grid-cols-3 gap-3">
-                        <Link to="/alerts" className="action-btn">
-                            <Bell size={20} />
+                        <Link to="/alerts" className="quick-action-btn">
+                            <div className="w-10 h-10 rounded-xl bg-warning/10 flex items-center justify-center mb-2">
+                                <Bell size={20} className="text-warning" />
+                            </div>
                             <span>Set Alert</span>
                         </Link>
-                        <button className="action-btn">
-                            <FileText size={20} />
+                        <Link to="/contribute" className="quick-action-btn">
+                            <div className="w-10 h-10 rounded-xl bg-safe/10 flex items-center justify-center mb-2">
+                                <FileText size={20} className="text-safe" />
+                            </div>
                             <span>Report</span>
-                        </button>
-                        <button className="action-btn">
-                            <BarChart3 size={20} />
-                            <span>Export</span>
-                        </button>
+                        </Link>
+                        {(userRole === 'POLICYMAKER' || userRole === 'RESEARCHER') && (
+                            <Link to={userRole === 'POLICYMAKER' ? '/policy' : '/research'} className="quick-action-btn">
+                                <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center mb-2">
+                                    <BarChart3 size={20} className="text-primary" />
+                                </div>
+                                <span>Portal</span>
+                            </Link>
+                        )}
+                        {userRole === 'CITIZEN' && (
+                            <Link to="/insights" className="quick-action-btn">
+                                <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center mb-2">
+                                    <BarChart3 size={20} className="text-primary" />
+                                </div>
+                                <span>Insights</span>
+                            </Link>
+                        )}
                     </div>
                 </div>
 
                 {/* Data source info */}
-                <p className="text-xs text-center text-secondary pb-4">
+                <p className="text-xs text-center text-text-secondary pb-4">
                     Data from India-WRIS DWLR Network • Updated every 6 hours
                 </p>
             </div>
 
             <style>{`
-                .action-btn {
+                .quick-action-btn {
                     display: flex;
                     flex-direction: column;
                     align-items: center;
-                    gap: 0.5rem;
                     padding: 1rem;
-                    background: var(--color-surface-variant);
-                    border-radius: var(--radius-lg);
+                    background: rgb(var(--color-surface));
+                    border-radius: 16px;
                     border: none;
                     cursor: pointer;
-                    color: var(--color-text);
+                    color: rgb(var(--color-text));
                     font-size: 0.75rem;
                     font-weight: 500;
                     text-decoration: none;
-                    transition: background var(--transition-fast);
+                    transition: all 0.2s ease;
+                    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
                 }
-                .action-btn:hover {
-                    background: var(--color-border);
+                .quick-action-btn:hover {
+                    transform: translateY(-2px);
+                    box-shadow: 0 4px 12px rgba(0,0,0,0.12);
                 }
             `}</style>
         </div>
     );
+}
+
+// Helper function to prepare chart data
+function prepareChartData(readings: WaterReading[]) {
+    const sorted = [...readings]
+        .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())
+        .slice(-20);
+
+    return sorted.map((r) => {
+        const date = new Date(r.timestamp);
+        return {
+            time: `${date.getDate()}/${date.getMonth() + 1} ${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`,
+            level: Math.abs(r.level),
+            station: r.stationName || r.stationCode,
+        };
+    });
 }
 
 // Helper function to get unique latest readings per station
@@ -273,45 +364,10 @@ function getUniqueStationReadings(readings: WaterReading[]): WaterReading[] {
         .sort((a, b) => (a.stationName || a.stationCode).localeCompare(b.stationName || b.stationCode));
 }
 
-// Simple chart component
-function SimpleChart({ readings }: { readings: WaterReading[] }) {
-    const sortedReadings = [...readings]
-        .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())
-        .slice(-20);
-
-    if (sortedReadings.length === 0) return null;
-
-    const levels = sortedReadings.map(r => Math.abs(r.level));
-    const maxLevel = Math.max(...levels);
-    const minLevel = Math.min(...levels);
-    const range = maxLevel - minLevel || 1;
-
-    return (
-        <div className="h-40 flex items-end gap-1 px-2">
-            {sortedReadings.map((reading, i) => {
-                const height = ((Math.abs(reading.level) - minLevel) / range) * 100;
-                const status = getWaterLevelStatus(reading.level);
-
-                return (
-                    <div
-                        key={i}
-                        className="flex-1 rounded-t transition-all hover:opacity-80"
-                        style={{
-                            height: `${Math.max(10, height)}%`,
-                            backgroundColor: statusColors[status],
-                        }}
-                        title={`${reading.stationName || reading.stationCode}: ${reading.level.toFixed(1)}m`}
-                    />
-                );
-            })}
-        </div>
-    );
-}
-
 // Components
 function LoadingCard() {
     return (
-        <div className="stat-card">
+        <div className="bg-surface rounded-2xl p-4 shadow-sm">
             <div className="skeleton w-6 h-6 mx-auto mb-2 rounded-full" />
             <div className="skeleton w-12 h-5 mx-auto mb-1 rounded" />
             <div className="skeleton w-10 h-3 mx-auto rounded" />
@@ -321,7 +377,7 @@ function LoadingCard() {
 
 function LoadingStationCard() {
     return (
-        <div className="card flex gap-3 items-center">
+        <div className="card flex gap-3 items-center p-3">
             <div className="skeleton w-10 h-10 rounded-lg" />
             <div className="flex-1">
                 <div className="skeleton w-32 h-4 mb-2 rounded" />
@@ -338,21 +394,24 @@ function StatCard({ icon, value, label, color }: {
     color: string;
 }) {
     return (
-        <div className="stat-card">
-            <div className="icon" style={{ color }}>{icon}</div>
-            <p className="value" style={{ color }}>{value}</p>
-            <p className="label">{label}</p>
+        <div className="bg-surface rounded-2xl p-4 shadow-sm text-center">
+            <div className="flex justify-center mb-2" style={{ color }}>{icon}</div>
+            <p className="text-xl font-bold" style={{ color }}>{value}</p>
+            <p className="text-xs text-text-secondary">{label}</p>
         </div>
     );
 }
 
-function StationCard({ reading }: { reading: WaterReading }) {
+function StationCard({ reading, onClick }: { reading: WaterReading; onClick?: () => void }) {
     const status = getWaterLevelStatus(reading.level);
     const color = statusColors[status];
     const timestamp = new Date(reading.timestamp);
 
     return (
-        <div className="card flex items-center gap-3">
+        <div
+            className="card flex items-center gap-3 p-3 cursor-pointer hover:shadow-md transition-shadow"
+            onClick={onClick}
+        >
             <div
                 className="w-10 h-10 rounded-lg flex items-center justify-center"
                 style={{ backgroundColor: `${color}15` }}
@@ -363,17 +422,20 @@ function StationCard({ reading }: { reading: WaterReading }) {
                 <p className="font-medium text-sm truncate">
                     {reading.stationName || reading.stationCode}
                 </p>
-                <p className="text-xs text-secondary truncate">
+                <p className="text-xs text-text-secondary truncate">
                     Code: {reading.stationCode}
                 </p>
             </div>
-            <div className="text-right">
-                <p className="font-bold text-sm" style={{ color }}>
-                    {Math.abs(reading.level).toFixed(1)}m
-                </p>
-                <p className="text-xs text-secondary">
-                    {timestamp.getDate()}/{timestamp.getMonth() + 1} {timestamp.getHours().toString().padStart(2, '0')}:{timestamp.getMinutes().toString().padStart(2, '0')}
-                </p>
+            <div className="text-right flex items-center gap-2">
+                <div>
+                    <p className="font-bold text-sm" style={{ color }}>
+                        {Math.abs(reading.level).toFixed(1)}m
+                    </p>
+                    <p className="text-xs text-text-secondary">
+                        {timestamp.getDate()}/{timestamp.getMonth() + 1} {timestamp.getHours().toString().padStart(2, '0')}:{timestamp.getMinutes().toString().padStart(2, '0')}
+                    </p>
+                </div>
+                <ChevronRight size={16} className="text-text-secondary" />
             </div>
         </div>
     );

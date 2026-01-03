@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Globe, Sparkles, Calendar, FileText, Lightbulb, ChevronDown, CheckCircle } from 'lucide-react';
 import { useInsight, useSeasonalReport, usePolicyRecommendations, useStations } from '../hooks/useApi';
 import { useAppStore, STATE_DISTRICT_MAP, LANGUAGE_NAMES } from '../store/appStore';
+import MarkdownRenderer from '../components/MarkdownRenderer';
 
 type InsightType = 'state' | 'seasonal' | 'policy';
 
@@ -193,29 +194,26 @@ export default function InsightsPage() {
 
 function InsightCard({ insight }: { insight: any }) {
     const riskColors: Record<string, string> = {
-        CRITICAL: 'var(--color-critical)',
-        HIGH: 'var(--color-warning)',
+        CRITICAL: 'rgb(230 57 70)',
+        HIGH: 'rgb(244 162 97)',
         MODERATE: '#FB923C',
-        LOW: 'var(--color-safe)',
+        LOW: 'rgb(82 183 136)',
     };
 
-    const riskColor = riskColors[insight.riskLevel] || 'var(--color-primary)';
+    const riskColor = riskColors[insight.riskLevel] || 'rgb(0 119 182)';
 
     return (
-        <div className="card p-4">
+        <div className="card p-5">
             <div className="flex items-center gap-3 mb-4">
-                <div
-                    className="p-2 rounded-lg"
-                    style={{ backgroundColor: 'var(--color-primary-light)', opacity: 0.2 }}
-                >
+                <div className="p-3 rounded-xl bg-primary/10">
                     <Sparkles size={24} className="text-primary" />
                 </div>
                 <div className="flex-1">
-                    <h3 className="font-semibold">AI Generated Insight</h3>
-                    <p className="text-sm text-secondary">{insight.stateCode}</p>
+                    <h3 className="font-semibold text-lg">AI Generated Insight</h3>
+                    <p className="text-sm text-text-secondary">{insight.stateCode}</p>
                 </div>
                 <span
-                    className="px-2 py-1 rounded text-xs font-bold"
+                    className="px-3 py-1.5 rounded-lg text-xs font-bold"
                     style={{
                         backgroundColor: `${riskColor}20`,
                         color: riskColor
@@ -225,21 +223,29 @@ function InsightCard({ insight }: { insight: any }) {
                 </span>
             </div>
 
-            <p className="font-medium mb-3">{insight.summary}</p>
-            <p className="text-sm text-secondary mb-4">{insight.content}</p>
+            {/* Summary with markdown */}
+            <div className="mb-4 p-3 bg-surface-variant/50 rounded-xl">
+                <MarkdownRenderer content={insight.summary || ''} className="text-base" />
+            </div>
+
+            {/* Full content with markdown */}
+            <MarkdownRenderer content={insight.content || ''} className="text-sm mb-4" />
 
             {insight.recommendations?.length > 0 && (
-                <>
-                    <h4 className="font-semibold text-sm mb-2">Recommendations:</h4>
+                <div className="mt-4 pt-4 border-t border-border">
+                    <h4 className="font-semibold text-sm mb-3 flex items-center gap-2">
+                        <Lightbulb size={16} className="text-warning" />
+                        Recommendations
+                    </h4>
                     <div className="space-y-2">
                         {insight.recommendations.map((rec: string, i: number) => (
-                            <div key={i} className="flex items-start gap-2">
-                                <CheckCircle size={16} className="text-primary mt-0.5" />
-                                <span className="text-sm">{rec}</span>
+                            <div key={i} className="flex items-start gap-2 p-2 bg-surface-variant/30 rounded-lg">
+                                <CheckCircle size={16} className="text-safe mt-0.5 flex-shrink-0" />
+                                <MarkdownRenderer content={rec} className="text-sm flex-1" />
                             </div>
                         ))}
                     </div>
-                </>
+                </div>
             )}
         </div>
     );
