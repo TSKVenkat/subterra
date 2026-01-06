@@ -291,6 +291,47 @@ export const queries = {
       }
     }
   `,
+
+  // Crop Planner Queries
+  getCrops: `
+    query GetCrops {
+      crops {
+        id
+        name
+        nameHi
+        icon
+        waterNeed
+        growthDays
+        seasons
+        isHighWater
+      }
+    }
+  `,
+
+  getSoilTypes: `
+    query GetSoilTypes {
+      soilTypes {
+        id
+        name
+        waterRetention
+        description
+      }
+    }
+  `,
+
+  detectSoilType: `
+    query DetectSoilType($state: String!, $district: String) {
+      detectSoilType(state: $state, district: $district) {
+        detected
+        all {
+          id
+          name
+          waterRetention
+          description
+        }
+      }
+    }
+  `,
 };
 
 // Mutations
@@ -424,6 +465,41 @@ export const mutations = {
         response
         toolsCalled
         error
+      }
+    }
+  `,
+
+  // Crop Planner Mutations
+  generateIrrigationPlan: `
+    mutation GenerateIrrigationPlan($input: IrrigationPlanInput!) {
+      generateIrrigationPlan(input: $input) {
+        id
+        cropId
+        cropName
+        farmSizeHa
+        soilType
+        sowDate
+        harvestDate
+        stationCode
+        state
+        district
+        schedule {
+          week
+          date
+          stageName
+          waterAmount
+          waterM3
+          description
+          critical
+        }
+        totalWaterNeed
+        totalWaterM3
+        pumpingHours
+        waterSavings
+        totalWeeks
+        irrigationCount
+        recommendations
+        generatedAt
       }
     }
   `,

@@ -10,6 +10,7 @@ import PolicyDashboard from './pages/PolicyDashboard';
 import ResearchDashboard from './pages/ResearchDashboard';
 import ContributePage from './pages/ContributePage';
 import StationDetailPage from './pages/StationDetailPage';
+import CropPlannerPage from './pages/CropPlannerPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -33,6 +34,7 @@ function App() {
             <Route path="profile" element={<ProfilePage />} />
             <Route path="station/:code" element={<StationDetailPage />} />
             <Route path="contribute" element={<ContributePage />} />
+            <Route path="crop-planner" element={<CropPlannerPage />} />
           </Route>
           {/* Expert Dashboards - Full page layout */}
           <Route path="/policy" element={<PolicyDashboard />} />
