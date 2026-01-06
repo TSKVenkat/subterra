@@ -4,477 +4,561 @@ import { graphqlClient, queries, mutations } from '../lib/graphql';
 import { useAppStore, STATE_DISTRICT_MAP } from '../store/appStore';
 import { Link } from 'react-router-dom';
 import {
-    ArrowLeft, ArrowRight, Sprout, Droplet, Calendar,
-    CheckCircle2, AlertTriangle, Loader2, ChevronDown,
-    Wheat, Download, Share2, Leaf
+  ArrowLeft, ArrowRight, Sprout, Droplet, Calendar,
+  CheckCircle2, AlertTriangle, Loader2, ChevronDown,
+  Wheat, Download, Share2, Leaf
 } from 'lucide-react';
 
 // Types
 interface Crop {
-    id: string;
-    name: string;
-    nameHi?: string;
-    icon: string;
-    waterNeed: number;
-    growthDays: number;
-    seasons: string[];
-    isHighWater: boolean;
+  id: string;
+  name: string;
+  nameHi?: string;
+  icon: string;
+  waterNeed: number;
+  growthDays: number;
+  seasons: string[];
+  isHighWater: boolean;
 }
 
 interface SoilType {
-    id: string;
-    name: string;
-    waterRetention: string;
-    description: string;
+  id: string;
+  name: string;
+  waterRetention: string;
+  description: string;
 }
 
 interface IrrigationEvent {
-    week: number;
-    date: string;
-    stageName: string;
-    waterAmount: number;
-    waterM3: number;
-    description: string;
-    critical: boolean;
+  week: number;
+  date: string;
+  stageName: string;
+  waterAmount: number;
+  waterM3: number;
+  description: string;
+  critical: boolean;
 }
 
 interface IrrigationPlan {
-    id: string;
-    cropId: string;
-    cropName: string;
-    farmSizeHa: number;
-    soilType: string;
-    sowDate: string;
-    harvestDate: string;
-    schedule: IrrigationEvent[];
-    totalWaterNeed: number;
-    totalWaterM3: number;
-    pumpingHours: number;
-    waterSavings: number;
-    totalWeeks: number;
-    irrigationCount: number;
-    recommendations: string[];
-    generatedAt: string;
+  id: string;
+  cropId: string;
+  cropName: string;
+  farmSizeHa: number;
+  soilType: string;
+  sowDate: string;
+  harvestDate: string;
+  schedule: IrrigationEvent[];
+  totalWaterNeed: number;
+  totalWaterM3: number;
+  pumpingHours: number;
+  waterSavings: number;
+  totalWeeks: number;
+  irrigationCount: number;
+  recommendations: string[];
+  generatedAt: string;
+}
+
+interface CropRecommendation {
+  cropId: string;
+  cropName: string;
+  icon: string;
+  waterNeed: number;
+  availableWater: number;
+  suitabilityScore: number;
+  canGrow: boolean;
+  isLowWater: boolean;
+  recommendation: string;
 }
 
 // Step indicator component
 function StepIndicator({ currentStep, steps }: { currentStep: number; steps: string[] }) {
-    return (
-        <div className="step-indicator">
-            {steps.map((label, i) => (
-                <div key={i} className="step-item">
-                    <div
-                        className={`step-circle ${i + 1 <= currentStep ? 'active' : ''} ${i + 1 < currentStep ? 'completed' : ''}`}
-                    >
-                        {i + 1 < currentStep ? <CheckCircle2 size={16} /> : i + 1}
-                    </div>
-                    <span className={`step-label ${i + 1 === currentStep ? 'active' : ''}`}>{label}</span>
-                    {i < steps.length - 1 && <div className={`step-line ${i + 1 < currentStep ? 'active' : ''}`} />}
-                </div>
-            ))}
+  return (
+    <div className="step-indicator">
+      {steps.map((label, i) => (
+        <div key={i} className="step-item">
+          <div
+            className={`step-circle ${i + 1 <= currentStep ? 'active' : ''} ${i + 1 < currentStep ? 'completed' : ''}`}
+          >
+            {i + 1 < currentStep ? <CheckCircle2 size={16} /> : i + 1}
+          </div>
+          <span className={`step-label ${i + 1 === currentStep ? 'active' : ''}`}>{label}</span>
+          {i < steps.length - 1 && <div className={`step-line ${i + 1 < currentStep ? 'active' : ''}`} />}
         </div>
-    );
+      ))}
+    </div>
+  );
 }
 
 // Crop card component
 function CropCard({ crop, selected, onClick }: { crop: Crop; selected: boolean; onClick: () => void }) {
-    return (
-        <button
-            className={`crop-card ${selected ? 'selected' : ''} ${crop.isHighWater ? 'high-water' : 'low-water'}`}
-            onClick={onClick}
-        >
-            <span className="crop-icon">{crop.icon}</span>
-            <span className="crop-name">{crop.name}</span>
-            <span className="crop-water">
-                <Droplet size={12} />
-                {crop.waterNeed}mm
-            </span>
-            {crop.isHighWater && <span className="crop-tag high">High water</span>}
-            {!crop.isHighWater && <span className="crop-tag low">Low water</span>}
-        </button>
-    );
+  return (
+    <button
+      className={`crop-card ${selected ? 'selected' : ''} ${crop.isHighWater ? 'high-water' : 'low-water'}`}
+      onClick={onClick}
+    >
+      <span className="crop-icon">{crop.icon}</span>
+      <span className="crop-name">{crop.name}</span>
+      <span className="crop-water">
+        <Droplet size={12} />
+        {crop.waterNeed}mm
+      </span>
+      {crop.isHighWater && <span className="crop-tag high">High water</span>}
+      {!crop.isHighWater && <span className="crop-tag low">Low water</span>}
+    </button>
+  );
 }
 
 // Irrigation timeline component
 function IrrigationTimeline({ schedule }: { schedule: IrrigationEvent[] }) {
-    const maxWater = Math.max(...schedule.map(s => s.waterAmount));
+  const maxWater = Math.max(...schedule.map(s => s.waterAmount));
 
-    return (
-        <div className="irrigation-timeline">
-            {schedule.map((event, i) => (
-                <div key={i} className={`timeline-event ${event.critical ? 'critical' : ''}`}>
-                    <div className="event-week">Week {event.week}</div>
-                    <div className="event-bar-container">
-                        <div
-                            className="event-bar"
-                            style={{ width: `${(event.waterAmount / maxWater) * 100}%` }}
-                        />
-                    </div>
-                    <div className="event-details">
-                        <span className="event-stage">{event.stageName}</span>
-                        <span className="event-amount">{event.waterAmount}mm</span>
-                    </div>
-                    {event.critical && (
-                        <AlertTriangle size={14} className="critical-icon" />
-                    )}
-                </div>
-            ))}
+  return (
+    <div className="irrigation-timeline">
+      {schedule.map((event, i) => (
+        <div key={i} className={`timeline-event ${event.critical ? 'critical' : ''}`}>
+          <div className="event-week">Week {event.week}</div>
+          <div className="event-bar-container">
+            <div
+              className="event-bar"
+              style={{ width: `${(event.waterAmount / maxWater) * 100}%` }}
+            />
+          </div>
+          <div className="event-details">
+            <span className="event-stage">{event.stageName}</span>
+            <span className="event-amount">{event.waterAmount}mm</span>
+          </div>
+          {event.critical && (
+            <AlertTriangle size={14} className="critical-icon" />
+          )}
         </div>
-    );
+      ))}
+    </div>
+  );
 }
 
 export default function CropPlannerPage() {
-    const { selectedState, setSelectedState } = useAppStore();
-    const [step, setStep] = useState(1);
-    const [selectedCrop, setSelectedCrop] = useState<Crop | null>(null);
+  const { selectedState, setSelectedState } = useAppStore();
+  const [step, setStep] = useState(1);
+  const [selectedCrop, setSelectedCrop] = useState<Crop | null>(null);
 
-    // Form state
-    const [farmSize, setFarmSize] = useState<number>(1);
-    const [farmUnit, setFarmUnit] = useState<'ha' | 'acre'>('acre');
-    const [soilType, setSoilType] = useState<string>('');
-    const [sowDate, setSowDate] = useState<string>(() => {
-        const d = new Date();
-        d.setDate(d.getDate() + 7);
-        return d.toISOString().split('T')[0];
-    });
-    const [stationCode, setStationCode] = useState<string>('');
+  // Form state
+  const [farmSize, setFarmSize] = useState<number>(1);
+  const [farmUnit, setFarmUnit] = useState<'ha' | 'acre'>('acre');
+  const [soilType, setSoilType] = useState<string>('');
+  const [sowDate, setSowDate] = useState<string>(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 7);
+    return d.toISOString().split('T')[0];
+  });
+  const [stationCode, setStationCode] = useState<string>('');
+  const [showAiRecommendations, setShowAiRecommendations] = useState(false);
+  const [aiRecommendations, setAiRecommendations] = useState<CropRecommendation[]>([]);
+  const [aiLoading, setAiLoading] = useState(false);
 
-    const states = Object.keys(STATE_DISTRICT_MAP);
-    const district = STATE_DISTRICT_MAP[selectedState] || '';
+  const states = Object.keys(STATE_DISTRICT_MAP);
+  const district = STATE_DISTRICT_MAP[selectedState] || '';
 
-    // Fetch crops
-    const { data: cropsData, isLoading: cropsLoading } = useQuery({
-        queryKey: ['crops'],
-        queryFn: async () => {
-            const data = await graphqlClient.request<{ crops: Crop[] }>(queries.getCrops);
-            return data.crops;
-        },
-    });
+  // Fetch crops
+  const { data: cropsData, isLoading: cropsLoading } = useQuery({
+    queryKey: ['crops'],
+    queryFn: async () => {
+      const data = await graphqlClient.request<{ crops: Crop[] }>(queries.getCrops);
+      return data.crops;
+    },
+  });
 
-    // Fetch soil types
-    const { data: soilData } = useQuery({
-        queryKey: ['soilTypes'],
-        queryFn: async () => {
-            const data = await graphqlClient.request<{ soilTypes: SoilType[] }>(queries.getSoilTypes);
-            return data.soilTypes;
-        },
-    });
+  // Fetch soil types
+  const { data: soilData } = useQuery({
+    queryKey: ['soilTypes'],
+    queryFn: async () => {
+      const data = await graphqlClient.request<{ soilTypes: SoilType[] }>(queries.getSoilTypes);
+      return data.soilTypes;
+    },
+  });
 
-    // Detect soil type
-    const { data: detectedSoil } = useQuery({
-        queryKey: ['detectSoil', selectedState, district],
-        queryFn: async () => {
-            const data = await graphqlClient.request<{ detectSoilType: { detected: string } }>(
-                queries.detectSoilType,
-                { state: selectedState, district }
-            );
-            return data.detectSoilType.detected;
-        },
-        enabled: !!selectedState,
-    });
+  // Detect soil type
+  const { data: detectedSoil } = useQuery({
+    queryKey: ['detectSoil', selectedState, district],
+    queryFn: async () => {
+      const data = await graphqlClient.request<{ detectSoilType: { detected: string } }>(
+        queries.detectSoilType,
+        { state: selectedState, district }
+      );
+      return data.detectSoilType.detected;
+    },
+    enabled: !!selectedState,
+  });
 
-    // Set detected soil type as default
-    useMemo(() => {
-        if (detectedSoil && !soilType) {
-            setSoilType(detectedSoil);
+  // Set detected soil type as default
+  useMemo(() => {
+    if (detectedSoil && !soilType) {
+      setSoilType(detectedSoil);
+    }
+  }, [detectedSoil]);
+
+  // Fetch stations for the state
+  const { data: stationsData } = useQuery({
+    queryKey: ['stations', selectedState],
+    queryFn: async () => {
+      const data = await graphqlClient.request<{ stations: { code: string; name: string }[] }>(
+        queries.getStations,
+        { state: selectedState, limit: 50 }
+      );
+      return data.stations;
+    },
+    enabled: !!selectedState,
+  });
+
+  // Set first station as default
+  useMemo(() => {
+    if (stationsData?.length && !stationCode) {
+      setStationCode(stationsData[0].code);
+    }
+  }, [stationsData]);
+
+  // Generate plan mutation
+  const planMutation = useMutation({
+    mutationFn: async () => {
+      const farmSizeHa = farmUnit === 'acre' ? farmSize * 0.404686 : farmSize;
+      const data = await graphqlClient.request<{ generateIrrigationPlan: IrrigationPlan }>(
+        mutations.generateIrrigationPlan,
+        {
+          input: {
+            cropId: selectedCrop!.id,
+            farmSizeHa,
+            soilType,
+            stationCode,
+            sowDate,
+            state: selectedState,
+            district
+          }
         }
-    }, [detectedSoil]);
+      );
+      return data.generateIrrigationPlan;
+    },
+    onSuccess: () => {
+      setStep(3);
+    },
+  });
 
-    // Fetch stations for the state
-    const { data: stationsData } = useQuery({
-        queryKey: ['stations', selectedState],
-        queryFn: async () => {
-            const data = await graphqlClient.request<{ stations: { code: string; name: string }[] }>(
-                queries.getStations,
-                { state: selectedState, limit: 50 }
-            );
-            return data.stations;
-        },
-        enabled: !!selectedState,
-    });
+  const handleNext = () => {
+    if (step === 1 && selectedCrop) {
+      setStep(2);
+    } else if (step === 2) {
+      planMutation.mutate();
+    }
+  };
 
-    // Set first station as default
-    useMemo(() => {
-        if (stationsData?.length && !stationCode) {
-            setStationCode(stationsData[0].code);
-        }
-    }, [stationsData]);
+  const handleBack = () => {
+    if (step > 1) setStep(step - 1);
+  };
 
-    // Generate plan mutation
-    const planMutation = useMutation({
-        mutationFn: async () => {
-            const farmSizeHa = farmUnit === 'acre' ? farmSize * 0.404686 : farmSize;
-            const data = await graphqlClient.request<{ generateIrrigationPlan: IrrigationPlan }>(
-                mutations.generateIrrigationPlan,
-                {
-                    input: {
-                        cropId: selectedCrop!.id,
-                        farmSizeHa,
-                        soilType,
-                        stationCode,
-                        sowDate,
-                        state: selectedState,
-                        district
-                    }
-                }
-            );
-            return data.generateIrrigationPlan;
-        },
-        onSuccess: () => {
-            setStep(3);
-        },
-    });
+  // Fetch AI crop recommendations (ML-based)
+  const fetchAiRecommendations = async () => {
+    if (!stationCode && stationsData?.length) {
+      setStationCode(stationsData[0].code);
+    }
+    const station = stationCode || stationsData?.[0]?.code;
+    if (!station) return;
 
-    const handleNext = () => {
-        if (step === 1 && selectedCrop) {
-            setStep(2);
-        } else if (step === 2) {
-            planMutation.mutate();
-        }
-    };
+    setAiLoading(true);
+    setShowAiRecommendations(true);
+    try {
+      const data = await graphqlClient.request<{ cropRecommendations: CropRecommendation[] }>(
+        queries.getCropRecommendations,
+        { stationCode: station, season: 'kharif', state: selectedState, district }
+      );
+      setAiRecommendations(data.cropRecommendations);
+    } catch (err) {
+      console.error('Failed to fetch AI recommendations:', err);
+    }
+    setAiLoading(false);
+  };
 
-    const handleBack = () => {
-        if (step > 1) setStep(step - 1);
-    };
+  const plan = planMutation.data;
 
-    const plan = planMutation.data;
+  return (
+    <div className="page crop-planner">
+      {/* Header */}
+      <header className="page-header">
+        <div className="flex items-center gap-3">
+          <Link to="/" className="btn-icon">
+            <ArrowLeft size={20} />
+          </Link>
+          <div>
+            <h1 className="text-lg font-bold text-primary flex items-center gap-2">
+              <Sprout size={20} />
+              Crop Irrigation Planner
+            </h1>
+            <p className="text-xs text-text-secondary">Plan smarter, save water</p>
+          </div>
+        </div>
+      </header>
 
-    return (
-        <div className="page crop-planner">
-            {/* Header */}
-            <header className="page-header">
-                <div className="flex items-center gap-3">
-                    <Link to="/" className="btn-icon">
-                        <ArrowLeft size={20} />
-                    </Link>
-                    <div>
-                        <h1 className="text-lg font-bold text-primary flex items-center gap-2">
-                            <Sprout size={20} />
-                            Crop Irrigation Planner
-                        </h1>
-                        <p className="text-xs text-text-secondary">Plan smarter, save water</p>
-                    </div>
-                </div>
-            </header>
+      <div className="page-content">
+        {/* Step Indicator */}
+        <StepIndicator
+          currentStep={step}
+          steps={['Select Crop', 'Farm Details', 'Your Plan']}
+        />
 
-            <div className="page-content">
-                {/* Step Indicator */}
-                <StepIndicator
-                    currentStep={step}
-                    steps={['Select Crop', 'Farm Details', 'Your Plan']}
-                />
+        {/* Step 1: Crop Selection */}
+        {step === 1 && (
+          <div className="step-content">
+            <h2 className="step-title">What are you growing?</h2>
+            <p className="step-subtitle">Select your primary crop for this season</p>
 
-                {/* Step 1: Crop Selection */}
-                {step === 1 && (
-                    <div className="step-content">
-                        <h2 className="step-title">What are you growing?</h2>
-                        <p className="step-subtitle">Select your primary crop for this season</p>
+            {cropsLoading ? (
+              <div className="loading-grid">
+                {[...Array(6)].map((_, i) => <div key={i} className="skeleton crop-skeleton" />)}
+              </div>
+            ) : (
+              <>
+                {/* AI Recommendations Button */}
+                <button
+                  className="ai-recommend-btn"
+                  onClick={fetchAiRecommendations}
+                  disabled={aiLoading}
+                >
+                  {aiLoading ? (
+                    <><Loader2 size={18} className="animate-spin" /> Analyzing water availability...</>
+                  ) : (
+                    <><Sprout size={18} /> Get AI Crop Recommendations</>
+                  )}
+                </button>
 
-                        {cropsLoading ? (
-                            <div className="loading-grid">
-                                {[...Array(6)].map((_, i) => <div key={i} className="skeleton crop-skeleton" />)}
-                            </div>
-                        ) : (
-                            <div className="crop-grid">
-                                {cropsData?.map(crop => (
-                                    <CropCard
-                                        key={crop.id}
-                                        crop={crop}
-                                        selected={selectedCrop?.id === crop.id}
-                                        onClick={() => setSelectedCrop(crop)}
-                                    />
-                                ))}
-                            </div>
-                        )}
-
+                {/* AI Recommendations Display */}
+                {showAiRecommendations && aiRecommendations.length > 0 && (
+                  <div className="ai-recommendations">
+                    <h3 className="ai-title">🤖 ML-Based Recommendations</h3>
+                    <p className="ai-subtitle">Based on predicted water availability in your area</p>
+                    <div className="ai-crop-list">
+                      {aiRecommendations.map((rec, i) => (
                         <button
-                            className="btn-primary next-btn"
-                            disabled={!selectedCrop}
-                            onClick={handleNext}
+                          key={rec.cropId}
+                          className={`ai-crop-item ${selectedCrop?.id === rec.cropId ? 'selected' : ''} ${rec.canGrow ? 'can-grow' : 'risky'}`}
+                          onClick={() => {
+                            const crop = cropsData?.find(c => c.id === rec.cropId);
+                            if (crop) setSelectedCrop(crop);
+                          }}
                         >
-                            Continue <ArrowRight size={18} />
+                          <span className="ai-rank">#{i + 1}</span>
+                          <span className="ai-crop-icon">{rec.icon}</span>
+                          <div className="ai-crop-info">
+                            <span className="ai-crop-name">{rec.cropName}</span>
+                            <span className="ai-crop-rec">{rec.recommendation}</span>
+                          </div>
+                          <div className={`ai-score ${rec.suitabilityScore >= 80 ? 'high' : rec.suitabilityScore >= 50 ? 'medium' : 'low'}`}>
+                            {rec.suitabilityScore}%
+                          </div>
                         </button>
+                      ))}
                     </div>
+                  </div>
                 )}
 
-                {/* Step 2: Farm Details */}
-                {step === 2 && (
-                    <div className="step-content">
-                        <h2 className="step-title">Tell us about your farm</h2>
-                        <p className="step-subtitle">We'll customize your irrigation plan</p>
+                {/* Manual Crop Selection */}
+                <h3 className="manual-title">Or select manually:</h3>
+                <div className="crop-grid">
+                  {cropsData?.map(crop => (
+                    <CropCard
+                      key={crop.id}
+                      crop={crop}
+                      selected={selectedCrop?.id === crop.id}
+                      onClick={() => setSelectedCrop(crop)}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
 
-                        <div className="form-group">
-                            <label>Location (State)</label>
-                            <div className="select-wrapper">
-                                <select value={selectedState} onChange={(e) => setSelectedState(e.target.value)}>
-                                    {states.map(s => <option key={s} value={s}>{s}</option>)}
-                                </select>
-                                <ChevronDown size={18} className="select-icon" />
-                            </div>
-                        </div>
+            <button
+              className="btn-primary next-btn"
+              disabled={!selectedCrop}
+              onClick={handleNext}
+            >
+              Continue <ArrowRight size={18} />
+            </button>
+          </div>
+        )}
 
-                        <div className="form-row">
-                            <div className="form-group flex-1">
-                                <label>Farm Size</label>
-                                <input
-                                    type="number"
-                                    min="0.1"
-                                    step="0.1"
-                                    value={farmSize}
-                                    onChange={(e) => setFarmSize(parseFloat(e.target.value) || 0)}
-                                />
-                            </div>
-                            <div className="form-group unit-select">
-                                <label>Unit</label>
-                                <div className="toggle-btns">
-                                    <button
-                                        className={farmUnit === 'acre' ? 'active' : ''}
-                                        onClick={() => setFarmUnit('acre')}
-                                    >Acres</button>
-                                    <button
-                                        className={farmUnit === 'ha' ? 'active' : ''}
-                                        onClick={() => setFarmUnit('ha')}
-                                    >Hectares</button>
-                                </div>
-                            </div>
-                        </div>
+        {/* Step 2: Farm Details */}
+        {step === 2 && (
+          <div className="step-content">
+            <h2 className="step-title">Tell us about your farm</h2>
+            <p className="step-subtitle">We'll customize your irrigation plan</p>
 
-                        <div className="form-group">
-                            <label>
-                                Soil Type
-                                {detectedSoil && <span className="auto-detect-badge">Auto-detected</span>}
-                            </label>
-                            <div className="select-wrapper">
-                                <select value={soilType} onChange={(e) => setSoilType(e.target.value)}>
-                                    {soilData?.map(s => (
-                                        <option key={s.id} value={s.id}>{s.name} ({s.waterRetention} retention)</option>
-                                    ))}
-                                </select>
-                                <ChevronDown size={18} className="select-icon" />
-                            </div>
-                        </div>
-
-                        <div className="form-group">
-                            <label>Planned Sowing Date</label>
-                            <input
-                                type="date"
-                                value={sowDate}
-                                onChange={(e) => setSowDate(e.target.value)}
-                            />
-                        </div>
-
-                        <div className="form-group">
-                            <label>Nearest Monitoring Station</label>
-                            <div className="select-wrapper">
-                                <select value={stationCode} onChange={(e) => setStationCode(e.target.value)}>
-                                    {stationsData?.map(s => (
-                                        <option key={s.code} value={s.code}>{s.name} ({s.code})</option>
-                                    ))}
-                                </select>
-                                <ChevronDown size={18} className="select-icon" />
-                            </div>
-                        </div>
-
-                        <div className="btn-row">
-                            <button className="btn-secondary" onClick={handleBack}>
-                                <ArrowLeft size={18} /> Back
-                            </button>
-                            <button
-                                className="btn-primary"
-                                disabled={planMutation.isPending || !soilType || !stationCode}
-                                onClick={handleNext}
-                            >
-                                {planMutation.isPending ? (
-                                    <><Loader2 size={18} className="animate-spin" /> Generating...</>
-                                ) : (
-                                    <>Generate Plan <Sprout size={18} /></>
-                                )}
-                            </button>
-                        </div>
-                    </div>
-                )}
-
-                {/* Step 3: Irrigation Plan */}
-                {step === 3 && plan && (
-                    <div className="step-content plan-view">
-                        <div className="plan-header">
-                            <div className="plan-crop">
-                                <span className="crop-icon-lg">{selectedCrop?.icon}</span>
-                                <div>
-                                    <h2>{plan.cropName}</h2>
-                                    <p>{plan.farmSizeHa.toFixed(2)} ha • {plan.soilType} soil</p>
-                                </div>
-                            </div>
-                            <div className="water-savings">
-                                <Droplet size={20} />
-                                <span>{plan.waterSavings}%</span>
-                                <small>water saved</small>
-                            </div>
-                        </div>
-
-                        <div className="plan-stats">
-                            <div className="stat">
-                                <Calendar size={18} />
-                                <div>
-                                    <span className="stat-value">{plan.sowDate.split('-').reverse().join('/')}</span>
-                                    <span className="stat-label">Sow Date</span>
-                                </div>
-                            </div>
-                            <div className="stat">
-                                <Wheat size={18} />
-                                <div>
-                                    <span className="stat-value">{plan.harvestDate.split('-').reverse().join('/')}</span>
-                                    <span className="stat-label">Harvest</span>
-                                </div>
-                            </div>
-                            <div className="stat">
-                                <Droplet size={18} />
-                                <div>
-                                    <span className="stat-value">{plan.totalWaterM3}m³</span>
-                                    <span className="stat-label">Total Water</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="card schedule-card">
-                            <h3 className="card-title">
-                                <Calendar size={18} />
-                                Irrigation Schedule
-                            </h3>
-                            <p className="card-subtitle">{plan.irrigationCount} irrigations over {plan.totalWeeks} weeks</p>
-                            <IrrigationTimeline schedule={plan.schedule} />
-                        </div>
-
-                        {plan.recommendations.length > 0 && (
-                            <div className="card recommendations-card">
-                                <h3 className="card-title">
-                                    <Leaf size={18} />
-                                    AI Recommendations
-                                </h3>
-                                <ul className="recommendations-list">
-                                    {plan.recommendations.map((rec, i) => (
-                                        <li key={i}>{rec}</li>
-                                    ))}
-                                </ul>
-                            </div>
-                        )}
-
-                        <div className="btn-row">
-                            <button className="btn-secondary" onClick={() => setStep(1)}>
-                                <ArrowLeft size={18} /> New Plan
-                            </button>
-                            <button className="btn-primary">
-                                <Download size={18} /> Save Plan
-                            </button>
-                            <button className="btn-icon-lg">
-                                <Share2 size={18} />
-                            </button>
-                        </div>
-                    </div>
-                )}
+            <div className="form-group">
+              <label>Location (State)</label>
+              <div className="select-wrapper">
+                <select value={selectedState} onChange={(e) => setSelectedState(e.target.value)}>
+                  {states.map(s => <option key={s} value={s}>{s}</option>)}
+                </select>
+                <ChevronDown size={18} className="select-icon" />
+              </div>
             </div>
 
-            <style>{`
+            <div className="form-row">
+              <div className="form-group flex-1">
+                <label>Farm Size</label>
+                <input
+                  type="number"
+                  min="0.1"
+                  step="0.1"
+                  value={farmSize}
+                  onChange={(e) => setFarmSize(parseFloat(e.target.value) || 0)}
+                />
+              </div>
+              <div className="form-group unit-select">
+                <label>Unit</label>
+                <div className="toggle-btns">
+                  <button
+                    className={farmUnit === 'acre' ? 'active' : ''}
+                    onClick={() => setFarmUnit('acre')}
+                  >Acres</button>
+                  <button
+                    className={farmUnit === 'ha' ? 'active' : ''}
+                    onClick={() => setFarmUnit('ha')}
+                  >Hectares</button>
+                </div>
+              </div>
+            </div>
+
+            <div className="form-group">
+              <label>
+                Soil Type
+                {detectedSoil && <span className="auto-detect-badge">Auto-detected</span>}
+              </label>
+              <div className="select-wrapper">
+                <select value={soilType} onChange={(e) => setSoilType(e.target.value)}>
+                  {soilData?.map(s => (
+                    <option key={s.id} value={s.id}>{s.name} ({s.waterRetention} retention)</option>
+                  ))}
+                </select>
+                <ChevronDown size={18} className="select-icon" />
+              </div>
+            </div>
+
+            <div className="form-group">
+              <label>Planned Sowing Date</label>
+              <input
+                type="date"
+                value={sowDate}
+                onChange={(e) => setSowDate(e.target.value)}
+              />
+            </div>
+
+            <div className="form-group">
+              <label>Nearest Monitoring Station</label>
+              <div className="select-wrapper">
+                <select value={stationCode} onChange={(e) => setStationCode(e.target.value)}>
+                  {stationsData?.map(s => (
+                    <option key={s.code} value={s.code}>{s.name} ({s.code})</option>
+                  ))}
+                </select>
+                <ChevronDown size={18} className="select-icon" />
+              </div>
+            </div>
+
+            <div className="btn-row">
+              <button className="btn-secondary" onClick={handleBack}>
+                <ArrowLeft size={18} /> Back
+              </button>
+              <button
+                className="btn-primary"
+                disabled={planMutation.isPending || !soilType || !stationCode}
+                onClick={handleNext}
+              >
+                {planMutation.isPending ? (
+                  <><Loader2 size={18} className="animate-spin" /> Generating...</>
+                ) : (
+                  <>Generate Plan <Sprout size={18} /></>
+                )}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Step 3: Irrigation Plan */}
+        {step === 3 && plan && (
+          <div className="step-content plan-view">
+            <div className="plan-header">
+              <div className="plan-crop">
+                <span className="crop-icon-lg">{selectedCrop?.icon}</span>
+                <div>
+                  <h2>{plan.cropName}</h2>
+                  <p>{plan.farmSizeHa.toFixed(2)} ha • {plan.soilType} soil</p>
+                </div>
+              </div>
+              <div className="water-savings">
+                <Droplet size={20} />
+                <span>{plan.waterSavings}%</span>
+                <small>water saved</small>
+              </div>
+            </div>
+
+            <div className="plan-stats">
+              <div className="stat">
+                <Calendar size={18} />
+                <div>
+                  <span className="stat-value">{plan.sowDate.split('-').reverse().join('/')}</span>
+                  <span className="stat-label">Sow Date</span>
+                </div>
+              </div>
+              <div className="stat">
+                <Wheat size={18} />
+                <div>
+                  <span className="stat-value">{plan.harvestDate.split('-').reverse().join('/')}</span>
+                  <span className="stat-label">Harvest</span>
+                </div>
+              </div>
+              <div className="stat">
+                <Droplet size={18} />
+                <div>
+                  <span className="stat-value">{plan.totalWaterM3}m³</span>
+                  <span className="stat-label">Total Water</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="card schedule-card">
+              <h3 className="card-title">
+                <Calendar size={18} />
+                Irrigation Schedule
+              </h3>
+              <p className="card-subtitle">{plan.irrigationCount} irrigations over {plan.totalWeeks} weeks</p>
+              <IrrigationTimeline schedule={plan.schedule} />
+            </div>
+
+            {plan.recommendations.length > 0 && (
+              <div className="card recommendations-card">
+                <h3 className="card-title">
+                  <Leaf size={18} />
+                  AI Recommendations
+                </h3>
+                <ul className="recommendations-list">
+                  {plan.recommendations.map((rec, i) => (
+                    <li key={i}>{rec}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="btn-row">
+              <button className="btn-secondary" onClick={() => setStep(1)}>
+                <ArrowLeft size={18} /> New Plan
+              </button>
+              <button className="btn-primary">
+                <Download size={18} /> Save Plan
+              </button>
+              <button className="btn-icon-lg">
+                <Share2 size={18} />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <style>{`
         .crop-planner {
           --primary-green: #2D6A4F;
           --water-blue: #0077B6;
@@ -911,7 +995,118 @@ export default function CropPlannerPage() {
         .recommendations-list li:last-child {
           border-bottom: none;
         }
+
+        /* AI Recommendations Styles */
+        .ai-recommend-btn {
+          width: 100%;
+          padding: 0.875rem 1rem;
+          background: linear-gradient(135deg, #8B5CF6 0%, #6366F1 100%);
+          color: white;
+          border: none;
+          border-radius: 12px;
+          font-weight: 600;
+          font-size: 0.9rem;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 0.5rem;
+          cursor: pointer;
+          margin-bottom: 1rem;
+          transition: all 0.3s ease;
+          box-shadow: 0 4px 15px rgba(139, 92, 246, 0.3);
+        }
+        .ai-recommend-btn:hover {
+          transform: translateY(-2px);
+          box-shadow: 0 6px 20px rgba(139, 92, 246, 0.4);
+        }
+        .ai-recommend-btn:disabled {
+          opacity: 0.7;
+          cursor: not-allowed;
+        }
+
+        .ai-recommendations {
+          background: var(--surface);
+          border: 2px solid #8B5CF6;
+          border-radius: 16px;
+          padding: 1rem;
+          margin-bottom: 1.5rem;
+        }
+        .ai-title {
+          font-size: 1rem;
+          font-weight: 700;
+          margin: 0 0 0.25rem 0;
+        }
+        .ai-subtitle {
+          font-size: 0.75rem;
+          color: var(--text-secondary);
+          margin: 0 0 1rem 0;
+        }
+        .ai-crop-list {
+          display: flex;
+          flex-direction: column;
+          gap: 0.5rem;
+        }
+        .ai-crop-item {
+          display: flex;
+          align-items: center;
+          gap: 0.75rem;
+          padding: 0.75rem;
+          background: var(--background);
+          border: 2px solid var(--border);
+          border-radius: 12px;
+          cursor: pointer;
+          transition: all 0.2s ease;
+          text-align: left;
+        }
+        .ai-crop-item:hover, .ai-crop-item.selected {
+          border-color: var(--primary);
+          background: rgba(0, 119, 182, 0.05);
+        }
+        .ai-crop-item.can-grow {
+          border-left: 4px solid #22C55E;
+        }
+        .ai-crop-item.risky {
+          border-left: 4px solid #EF4444;
+        }
+        .ai-rank {
+          font-size: 0.75rem;
+          font-weight: 700;
+          color: #8B5CF6;
+          min-width: 24px;
+        }
+        .ai-crop-icon {
+          font-size: 1.5rem;
+        }
+        .ai-crop-info {
+          flex: 1;
+          display: flex;
+          flex-direction: column;
+        }
+        .ai-crop-name {
+          font-weight: 600;
+          font-size: 0.9rem;
+        }
+        .ai-crop-rec {
+          font-size: 0.7rem;
+          color: var(--text-secondary);
+        }
+        .ai-score {
+          padding: 0.25rem 0.5rem;
+          border-radius: 8px;
+          font-weight: 700;
+          font-size: 0.8rem;
+        }
+        .ai-score.high { background: #DCFCE7; color: #16A34A; }
+        .ai-score.medium { background: #FEF9C3; color: #CA8A04; }
+        .ai-score.low { background: #FEE2E2; color: #DC2626; }
+
+        .manual-title {
+          font-size: 0.875rem;
+          color: var(--text-secondary);
+          margin: 1rem 0 0.75rem 0;
+          font-weight: 500;
+        }
       `}</style>
-        </div>
-    );
+    </div>
+  );
 }

@@ -65,46 +65,33 @@ export function useReadingsBySource(state: string, source: string, district?: st
 
 // Map stations from multiple states
 export function useMapStations() {
-    const states = [
-        'Karnataka', 'Maharashtra', 'Gujarat', 'Tamil Nadu', 'Kerala',
-        'West Bengal', 'Andhra Pradesh', 'Uttar Pradesh', 'Rajasthan',
-        'Madhya Pradesh', 'Telangana', 'Delhi'
-    ];
-
     return useQuery({
         queryKey: ['mapStations'],
         queryFn: async () => {
-            const allStations: MapStation[] = [];
+            try {
+                // Fetch all stations with a high limit to cover the map
+                const data = await graphqlClient.request<{ stations: Station[] }>(queries.getStations, {
+                    limit: 2000,
+                });
 
-            for (const state of states) {
-                try {
-                    const data = await graphqlClient.request<{ stations: Station[] }>(queries.getStations, {
-                        state,
-                        limit: 20,
-                    });
-
-                    data.stations.forEach((s: Station) => {
-                        if (s.location?.latitude && s.location?.longitude) {
-                            allStations.push({
-                                code: s.code,
-                                name: s.name,
-                                level: s.currentLevel || 0,
-                                timestamp: s.lastUpdated ? new Date(s.lastUpdated) : new Date(),
-                                state: s.state,
-                                district: s.district,
-                                latitude: s.location.latitude,
-                                longitude: s.location.longitude,
-                            });
-                        }
-                    });
-                } catch (e) {
-                    console.warn(`Failed to fetch stations for ${state}:`, e);
-                }
+                return data.stations
+                    .filter(s => s.location?.latitude && s.location?.longitude)
+                    .map((s: Station): MapStation => ({
+                        code: s.code,
+                        name: s.name,
+                        level: s.currentLevel || 0,
+                        timestamp: s.lastUpdated ? new Date(s.lastUpdated) : new Date(),
+                        state: s.state,
+                        district: s.district,
+                        latitude: s.location.latitude,
+                        longitude: s.location.longitude,
+                    }));
+            } catch (e) {
+                console.error('Failed to fetch map stations:', e);
+                return [];
             }
-
-            return allStations;
         },
-        staleTime: 1000 * 60 * 10,
+        staleTime: 1000 * 60 * 10, // 10 minutes
     });
 }
 

@@ -2,8 +2,10 @@ import { useState, useMemo } from 'react';
 import { MapContainer, TileLayer, Marker, useMap } from 'react-leaflet';
 import { DivIcon } from 'leaflet';
 import MarkerClusterGroup from 'react-leaflet-cluster';
-import { RefreshCw, Filter, Locate, Droplet, X } from 'lucide-react';
+import { RefreshCw, Filter, Locate, Droplet, X, Users, MapPin } from 'lucide-react';
 import { useMapStations } from '../hooks/useApi';
+import { graphqlClient, queries } from '../lib/graphql';
+import { useAppStore, STATE_DISTRICT_MAP } from '../store/appStore';
 import { getWaterLevelStatus, statusColors, statusLabels, type MapStation } from '../types';
 import 'leaflet/dist/leaflet.css';
 
@@ -11,11 +13,73 @@ import 'leaflet/dist/leaflet.css';
 const INDIA_CENTER: [number, number] = [20.5937, 78.9629];
 const DEFAULT_ZOOM = 5;
 
+interface NearbyWell {
+    stationCode: string;
+    name: string;
+    distance: number;
+    currentLevel: number | null;
+    trend: string;
+    coordinates: number[];
+}
+
+interface CollectiveUsage {
+    totalStations: number;
+    avgLevel: number;
+    criticalCount: number;
+    safeCount: number;
+}
+
 export default function MapPage() {
     const { data: stations, isLoading, refetch } = useMapStations();
+    const { selectedState } = useAppStore();
     const [selectedStation, setSelectedStation] = useState<MapStation | null>(null);
     const [showFilter, setShowFilter] = useState(false);
     const [filterStatus, setFilterStatus] = useState<string>('all');
+
+    // Community View state
+    const [communityView, setCommunityView] = useState(false);
+    const [nearbyWells, setNearbyWells] = useState<NearbyWell[]>([]);
+    const [collectiveStats, setCollectiveStats] = useState<CollectiveUsage | null>(null);
+    const [communityLoading, setCommunityLoading] = useState(false);
+
+    // Toggle community view
+    const toggleCommunityView = async () => {
+        if (communityView) {
+            setCommunityView(false);
+            setNearbyWells([]);
+            setCollectiveStats(null);
+            return;
+        }
+
+        // Get user location or use state center
+        const lat = 20.5937; // Default to India center
+        const lng = 78.9629;
+        const district = STATE_DISTRICT_MAP[selectedState] || '';
+
+        setCommunityLoading(true);
+        try {
+            const data = await graphqlClient.request<{ nearbyWells: NearbyWell[] }>(
+                queries.getNearbyWells,
+                { lat, lng, radiusKm: 10, state: selectedState, district }
+            );
+            setNearbyWells(data.nearbyWells);
+
+            // Get collective stats
+            if (data.nearbyWells.length > 0) {
+                const codes = data.nearbyWells.map(w => w.stationCode);
+                const statsData = await graphqlClient.request<{ collectiveUsage: CollectiveUsage }>(
+                    queries.getCollectiveUsage,
+                    { stationCodes: codes }
+                );
+                setCollectiveStats(statsData.collectiveUsage);
+            }
+
+            setCommunityView(true);
+        } catch (err) {
+            console.error('Failed to load community data:', err);
+        }
+        setCommunityLoading(false);
+    };
 
     // Filter stations
     const filteredStations = useMemo(() => {
@@ -30,6 +94,14 @@ export default function MapPage() {
             <header className="page-header">
                 <h1 className="text-lg font-bold">Water Stations</h1>
                 <div className="flex gap-2">
+                    <button
+                        onClick={toggleCommunityView}
+                        className={`btn-icon ${communityView ? 'active' : ''}`}
+                        disabled={communityLoading}
+                        title="Community View"
+                    >
+                        <Users size={20} className={communityLoading ? 'animate-pulse' : ''} />
+                    </button>
                     <button onClick={() => setShowFilter(true)} className="btn-icon">
                         <Filter size={20} />
                     </button>
@@ -101,6 +173,62 @@ export default function MapPage() {
                         onClose={() => setSelectedStation(null)}
                     />
                 )}
+
+                {/* Community View Panel */}
+                {communityView && (
+                    <div className="community-panel">
+                        <div className="community-header">
+                            <Users size={20} />
+                            <h3>Community Water View</h3>
+                            <button onClick={toggleCommunityView} className="btn-icon small">
+                                <X size={16} />
+                            </button>
+                        </div>
+
+                        {/* Collective Stats */}
+                        {collectiveStats && (
+                            <div className="collective-stats">
+                                <div className="stat-item">
+                                    <span className="stat-value">{collectiveStats.totalStations}</span>
+                                    <span className="stat-label">Nearby Wells</span>
+                                </div>
+                                <div className="stat-item">
+                                    <span className="stat-value">{collectiveStats.avgLevel.toFixed(1)}m</span>
+                                    <span className="stat-label">Avg Level</span>
+                                </div>
+                                <div className="stat-item safe">
+                                    <span className="stat-value">{collectiveStats.safeCount}</span>
+                                    <span className="stat-label">Safe</span>
+                                </div>
+                                <div className="stat-item critical">
+                                    <span className="stat-value">{collectiveStats.criticalCount}</span>
+                                    <span className="stat-label">Critical</span>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Nearby Wells List */}
+                        <div className="nearby-wells-list">
+                            {nearbyWells.slice(0, 5).map(well => (
+                                <div key={well.stationCode} className={`well-item ${well.trend.toLowerCase()}`}>
+                                    <MapPin size={16} />
+                                    <div className="well-info">
+                                        <span className="well-name">{well.name}</span>
+                                        <span className="well-distance">{well.distance}km away</span>
+                                    </div>
+                                    <div className="well-trend">
+                                        {well.trend === 'RISING' && '📈'}
+                                        {well.trend === 'FALLING' && '📉'}
+                                        {well.trend === 'STABLE' && '➡️'}
+                                    </div>
+                                </div>
+                            ))}
+                            {nearbyWells.length === 0 && !communityLoading && (
+                                <p className="no-wells">No nearby wells found</p>
+                            )}
+                        </div>
+                    </div>
+                )}
             </div>
 
             {/* Filter Modal */}
@@ -141,6 +269,109 @@ export default function MapPage() {
                 .leaflet-marker-icon {
                     border: none !important;
                     background: transparent !important;
+                }
+
+                /* Community View Styles */
+                .btn-icon.active {
+                    background: var(--primary);
+                    color: white;
+                }
+                .btn-icon.small {
+                    padding: 0.25rem;
+                }
+
+                .community-panel {
+                    position: absolute;
+                    top: 60px;
+                    right: 1rem;
+                    width: 280px;
+                    max-height: 400px;
+                    background: var(--surface);
+                    border-radius: 16px;
+                    box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+                    z-index: 1000;
+                    overflow: hidden;
+                }
+                .community-header {
+                    display: flex;
+                    align-items: center;
+                    gap: 0.5rem;
+                    padding: 0.75rem 1rem;
+                    background: linear-gradient(135deg, #8B5CF6 0%, #6366F1 100%);
+                    color: white;
+                }
+                .community-header h3 {
+                    flex: 1;
+                    font-size: 0.875rem;
+                    font-weight: 600;
+                    margin: 0;
+                }
+
+                .collective-stats {
+                    display: grid;
+                    grid-template-columns: repeat(4, 1fr);
+                    gap: 0.5rem;
+                    padding: 0.75rem;
+                    background: var(--background);
+                }
+                .stat-item {
+                    text-align: center;
+                }
+                .stat-value {
+                    display: block;
+                    font-size: 1rem;
+                    font-weight: 700;
+                }
+                .stat-label {
+                    font-size: 0.6rem;
+                    color: var(--text-secondary);
+                }
+                .stat-item.safe .stat-value { color: #22C55E; }
+                .stat-item.critical .stat-value { color: #EF4444; }
+
+                .nearby-wells-list {
+                    max-height: 200px;
+                    overflow-y: auto;
+                    padding: 0.5rem;
+                }
+                .well-item {
+                    display: flex;
+                    align-items: center;
+                    gap: 0.5rem;
+                    padding: 0.5rem;
+                    border-radius: 8px;
+                    margin-bottom: 0.25rem;
+                    background: var(--background);
+                    border-left: 3px solid var(--border);
+                }
+                .well-item.rising { border-left-color: #22C55E; }
+                .well-item.falling { border-left-color: #EF4444; }
+                .well-item.stable { border-left-color: #FFA500; }
+                .well-info {
+                    flex: 1;
+                    display: flex;
+                    flex-direction: column;
+                }
+                .well-name {
+                    font-size: 0.75rem;
+                    font-weight: 600;
+                    white-space: nowrap;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                    max-width: 140px;
+                }
+                .well-distance {
+                    font-size: 0.65rem;
+                    color: var(--text-secondary);
+                }
+                .well-trend {
+                    font-size: 1rem;
+                }
+                .no-wells {
+                    text-align: center;
+                    color: var(--text-secondary);
+                    font-size: 0.75rem;
+                    padding: 1rem;
                 }
             `}</style>
         </div>

@@ -11,6 +11,7 @@ import ResearchDashboard from './pages/ResearchDashboard';
 import ContributePage from './pages/ContributePage';
 import StationDetailPage from './pages/StationDetailPage';
 import CropPlannerPage from './pages/CropPlannerPage';
+import WaterBudgetPage from './pages/WaterBudgetPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -35,6 +36,7 @@ function App() {
             <Route path="station/:code" element={<StationDetailPage />} />
             <Route path="contribute" element={<ContributePage />} />
             <Route path="crop-planner" element={<CropPlannerPage />} />
+            <Route path="water-budget" element={<WaterBudgetPage />} />
           </Route>
           {/* Expert Dashboards - Full page layout */}
           <Route path="/policy" element={<PolicyDashboard />} />

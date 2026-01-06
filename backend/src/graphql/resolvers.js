@@ -206,6 +206,23 @@ export const resolvers = {
         return await irrigationController.getCropRecommendations({ stationCode, season, state, district });
     },
 
+    // ============ WATER BUDGET QUERIES ============
+    waterBudget: async ({ stationCode, dailyUsageLiters, state, district }) => {
+        const { waterBudgetService } = await import('../services/waterBudgetService.js');
+        return await waterBudgetService.calculateBudget(stationCode, dailyUsageLiters, state, district);
+    },
+
+    // ============ COMMUNITY QUERIES ============
+    nearbyWells: async ({ lat, lng, radiusKm, state, district }) => {
+        const { communityService } = await import('../services/communityService.js');
+        return await communityService.getNearbyWells(lat, lng, radiusKm, state, district);
+    },
+
+    collectiveUsage: async ({ stationCodes }) => {
+        const { communityService } = await import('../services/communityService.js');
+        return await communityService.getCollectiveUsage(stationCodes);
+    },
+
     // ============ MUTATIONS ============
 
     // Alerts

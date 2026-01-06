@@ -332,6 +332,73 @@ export const queries = {
       }
     }
   `,
+
+  // Water Budget Queries
+  getWaterBudget: `
+    query GetWaterBudget($stationCode: String!, $dailyUsageLiters: Float!, $state: String!, $district: String) {
+      waterBudget(stationCode: $stationCode, dailyUsageLiters: $dailyUsageLiters, state: $state, district: $district) {
+        stationCode
+        monthlyBudgetM3
+        currentUsageM3
+        usagePercentage
+        sustainabilityScore
+        predictions {
+          date
+          predictedLevel
+          confidenceLow
+          confidenceHigh
+        }
+        alerts {
+          type
+          message
+          actionRequired
+        }
+        calculatedAt
+      }
+    }
+  `,
+
+  // Crop Recommendation Query (ML-based)
+  getCropRecommendations: `
+    query GetCropRecommendations($stationCode: String!, $season: String!, $state: String!, $district: String) {
+      cropRecommendations(stationCode: $stationCode, season: $season, state: $state, district: $district) {
+        cropId
+        cropName
+        icon
+        waterNeed
+        availableWater
+        suitabilityScore
+        canGrow
+        isLowWater
+        recommendation
+      }
+    }
+  `,
+
+  // Community Water Sharing Queries
+  getNearbyWells: `
+    query GetNearbyWells($lat: Float!, $lng: Float!, $radiusKm: Float!, $state: String!, $district: String) {
+      nearbyWells(lat: $lat, lng: $lng, radiusKm: $radiusKm, state: $state, district: $district) {
+        stationCode
+        name
+        distance
+        currentLevel
+        trend
+        coordinates
+      }
+    }
+  `,
+
+  getCollectiveUsage: `
+    query GetCollectiveUsage($stationCodes: [String!]!) {
+      collectiveUsage(stationCodes: $stationCodes) {
+        totalStations
+        avgLevel
+        criticalCount
+        safeCount
+      }
+    }
+  `,
 };
 
 // Mutations

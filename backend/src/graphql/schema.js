@@ -514,6 +514,55 @@ export const schema = buildSchema(`
     soilTypes: [SoilType!]!
     detectSoilType(state: String!, district: String): SoilDetection!
     cropRecommendations(stationCode: String!, season: String!, state: String!, district: String): [CropRecommendation!]!
+
+    # Water Budget Queries
+    waterBudget(stationCode: String!, dailyUsageLiters: Float!, state: String!, district: String): WaterBudget!
+
+    # Community Water Sharing Queries
+    nearbyWells(lat: Float!, lng: Float!, radiusKm: Float!, state: String!, district: String): [NearbyWell!]!
+    collectiveUsage(stationCodes: [String!]!): CollectiveUsage!
+  }
+
+  # Water Budget Types
+  type WaterBudget {
+    stationCode: String!
+    monthlyBudgetM3: Float!
+    currentUsageM3: Float!
+    usagePercentage: Float!
+    sustainabilityScore: Int!
+    predictions: [WaterPrediction!]!
+    alerts: [SustainabilityAlert!]!
+    calculatedAt: String!
+  }
+
+  type WaterPrediction {
+    date: String!
+    predictedLevel: Float!
+    confidenceLow: Float!
+    confidenceHigh: Float!
+  }
+
+  type SustainabilityAlert {
+    type: String!
+    message: String!
+    actionRequired: String
+  }
+
+  # Community Water Sharing Types
+  type NearbyWell {
+    stationCode: String!
+    name: String!
+    distance: Float!
+    currentLevel: Float
+    trend: String!
+    coordinates: [Float!]!
+  }
+
+  type CollectiveUsage {
+    totalStations: Int!
+    avgLevel: Float!
+    criticalCount: Int!
+    safeCount: Int!
   }
 
   type StateStats {
