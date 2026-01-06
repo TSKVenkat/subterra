@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { RefreshCw, ChevronDown, Droplet, BarChart3, Waves, Activity, Map as MapIcon, Bell, FileText, ChevronRight } from 'lucide-react';
+import { RefreshCw, ChevronDown, Droplet, BarChart3, Waves, Activity, Map as MapIcon, Bell, FileText, ChevronRight, Sprout } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area } from 'recharts';
 import { useStations, useReadingsBySource } from '../hooks/useApi';
 import { useAppStore, STATE_DISTRICT_MAP, type WaterSource } from '../store/appStore';
@@ -269,7 +269,32 @@ export default function HomePage() {
                 {/* Quick Actions */}
                 <div className="mb-6">
                     <h2 className="font-semibold mb-3">Quick Actions</h2>
-                    <div className="grid grid-cols-3 gap-3">
+
+                    {/* Featured: Crop Planner - Prominent for farmers */}
+                    <Link to="/crop-planner" className="crop-planner-featured">
+                        <div className="featured-icon">
+                            <Sprout size={28} />
+                        </div>
+                        <div className="featured-content">
+                            <h3>Crop Irrigation Planner</h3>
+                            <p>Plan your irrigation, save water, boost yields</p>
+                        </div>
+                        <ChevronRight size={20} className="featured-arrow" />
+                    </Link>
+
+                    {/* Featured: Water Budget Tool */}
+                    <Link to="/water-budget" className="water-budget-featured">
+                        <div className="featured-icon budget">
+                            <Droplet size={28} />
+                        </div>
+                        <div className="featured-content">
+                            <h3>Water Budget Tool</h3>
+                            <p>Track usage, stay sustainable</p>
+                        </div>
+                        <ChevronRight size={20} className="featured-arrow" />
+                    </Link>
+
+                    <div className="grid grid-cols-3 gap-3 mt-3">
                         <Link to="/alerts" className="quick-action-btn">
                             <div className="w-10 h-10 rounded-xl bg-warning/10 flex items-center justify-center mb-2">
                                 <Bell size={20} className="text-warning" />
@@ -308,6 +333,68 @@ export default function HomePage() {
             </div>
 
             <style>{`
+                .crop-planner-featured {
+                    display: flex;
+                    align-items: center;
+                    gap: 1rem;
+                    padding: 1rem;
+                    background: linear-gradient(135deg, #2D6A4F 0%, #40916C 100%);
+                    border-radius: 16px;
+                    color: white;
+                    text-decoration: none;
+                    transition: all 0.3s ease;
+                    box-shadow: 0 4px 15px rgba(45, 106, 79, 0.3);
+                }
+                .crop-planner-featured:hover {
+                    transform: translateY(-2px);
+                    box-shadow: 0 6px 20px rgba(45, 106, 79, 0.4);
+                }
+                .water-budget-featured {
+                    display: flex;
+                    align-items: center;
+                    gap: 1rem;
+                    padding: 1rem;
+                    background: linear-gradient(135deg, #0077B6 0%, #00B4D8 100%);
+                    border-radius: 16px;
+                    color: white;
+                    text-decoration: none;
+                    transition: all 0.3s ease;
+                    box-shadow: 0 4px 15px rgba(0, 119, 182, 0.3);
+                    margin-top: 0.75rem;
+                }
+                .water-budget-featured:hover {
+                    transform: translateY(-2px);
+                    box-shadow: 0 6px 20px rgba(0, 119, 182, 0.4);
+                }
+                .featured-icon.budget {
+                    background: rgba(255,255,255,0.25);
+                }
+                .featured-icon {
+                    width: 52px;
+                    height: 52px;
+                    background: rgba(255,255,255,0.2);
+                    border-radius: 14px;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    flex-shrink: 0;
+                }
+                .featured-content {
+                    flex: 1;
+                }
+                .featured-content h3 {
+                    font-size: 1rem;
+                    font-weight: 700;
+                    margin: 0 0 0.25rem 0;
+                }
+                .featured-content p {
+                    font-size: 0.75rem;
+                    opacity: 0.9;
+                    margin: 0;
+                }
+                .featured-arrow {
+                    opacity: 0.7;
+                }
                 .quick-action-btn {
                     display: flex;
                     flex-direction: column;

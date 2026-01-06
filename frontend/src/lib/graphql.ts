@@ -291,6 +291,114 @@ export const queries = {
       }
     }
   `,
+
+  // Crop Planner Queries
+  getCrops: `
+    query GetCrops {
+      crops {
+        id
+        name
+        nameHi
+        icon
+        waterNeed
+        growthDays
+        seasons
+        isHighWater
+      }
+    }
+  `,
+
+  getSoilTypes: `
+    query GetSoilTypes {
+      soilTypes {
+        id
+        name
+        waterRetention
+        description
+      }
+    }
+  `,
+
+  detectSoilType: `
+    query DetectSoilType($state: String!, $district: String) {
+      detectSoilType(state: $state, district: $district) {
+        detected
+        all {
+          id
+          name
+          waterRetention
+          description
+        }
+      }
+    }
+  `,
+
+  // Water Budget Queries
+  getWaterBudget: `
+    query GetWaterBudget($stationCode: String!, $dailyUsageLiters: Float!, $state: String!, $district: String) {
+      waterBudget(stationCode: $stationCode, dailyUsageLiters: $dailyUsageLiters, state: $state, district: $district) {
+        stationCode
+        monthlyBudgetM3
+        currentUsageM3
+        usagePercentage
+        sustainabilityScore
+        predictions {
+          date
+          predictedLevel
+          confidenceLow
+          confidenceHigh
+        }
+        alerts {
+          type
+          message
+          actionRequired
+        }
+        calculatedAt
+      }
+    }
+  `,
+
+  // Crop Recommendation Query (ML-based)
+  getCropRecommendations: `
+    query GetCropRecommendations($stationCode: String!, $season: String!, $state: String!, $district: String) {
+      cropRecommendations(stationCode: $stationCode, season: $season, state: $state, district: $district) {
+        cropId
+        cropName
+        icon
+        waterNeed
+        availableWater
+        suitabilityScore
+        canGrow
+        isLowWater
+        recommendation
+      }
+    }
+  `,
+
+  // Community Water Sharing Queries
+  getNearbyWells: `
+    query GetNearbyWells($lat: Float!, $lng: Float!, $radiusKm: Float!, $state: String!, $district: String) {
+      nearbyWells(lat: $lat, lng: $lng, radiusKm: $radiusKm, state: $state, district: $district) {
+        stationCode
+        name
+        distance
+        currentLevel
+        trend
+        coordinates
+      }
+    }
+  `,
+
+  getCollectiveUsage: `
+    query GetCollectiveUsage($stationCodes: [String!]!) {
+      collectiveUsage(stationCodes: $stationCodes) {
+        totalStations
+        avgLevel
+        criticalCount
+        safeCount
+      }
+    }
+  `,
 };
 
 // Mutations
@@ -424,6 +532,41 @@ export const mutations = {
         response
         toolsCalled
         error
+      }
+    }
+  `,
+
+  // Crop Planner Mutations
+  generateIrrigationPlan: `
+    mutation GenerateIrrigationPlan($input: IrrigationPlanInput!) {
+      generateIrrigationPlan(input: $input) {
+        id
+        cropId
+        cropName
+        farmSizeHa
+        soilType
+        sowDate
+        harvestDate
+        stationCode
+        state
+        district
+        schedule {
+          week
+          date
+          stageName
+          waterAmount
+          waterM3
+          description
+          critical
+        }
+        totalWaterNeed
+        totalWaterM3
+        pumpingHours
+        waterSavings
+        totalWeeks
+        irrigationCount
+        recommendations
+        generatedAt
       }
     }
   `,

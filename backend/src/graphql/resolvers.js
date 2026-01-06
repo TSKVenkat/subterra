@@ -4,6 +4,7 @@ import { ReportController } from '../controllers/reportController.js';
 import { PolicyController } from '../controllers/policyController.js';
 import { ResearchController } from '../controllers/researchController.js';
 import { ScenarioController } from '../controllers/scenarioController.js';
+import { irrigationController } from '../controllers/irrigationController.js';
 import { WRISService } from '../services/wrisService.js';
 import { NASAService } from '../services/nasaService.js';
 import { GeminiService } from '../services/geminiService.js';
@@ -183,6 +184,45 @@ export const resolvers = {
         return analyticsService.detectAnomalies(data, threshold);
     },
 
+    // ============ CROP PLANNER QUERIES ============
+
+    crops: async () => {
+        return irrigationController.getCrops();
+    },
+
+    cropById: async ({ id }) => {
+        return irrigationController.getCropById(id);
+    },
+
+    soilTypes: async () => {
+        return irrigationController.getSoilTypes();
+    },
+
+    detectSoilType: async ({ state, district }) => {
+        return irrigationController.detectSoilType(state, district);
+    },
+
+    cropRecommendations: async ({ stationCode, season, state, district }) => {
+        return await irrigationController.getCropRecommendations({ stationCode, season, state, district });
+    },
+
+    // ============ WATER BUDGET QUERIES ============
+    waterBudget: async ({ stationCode, dailyUsageLiters, state, district }) => {
+        const { waterBudgetService } = await import('../services/waterBudgetService.js');
+        return await waterBudgetService.calculateBudget(stationCode, dailyUsageLiters, state, district);
+    },
+
+    // ============ COMMUNITY QUERIES ============
+    nearbyWells: async ({ lat, lng, radiusKm, state, district }) => {
+        const { communityService } = await import('../services/communityService.js');
+        return await communityService.getNearbyWells(lat, lng, radiusKm, state, district);
+    },
+
+    collectiveUsage: async ({ stationCodes }) => {
+        const { communityService } = await import('../services/communityService.js');
+        return await communityService.getCollectiveUsage(stationCodes);
+    },
+
     // ============ MUTATIONS ============
 
     // Alerts
@@ -334,6 +374,12 @@ export const resolvers = {
                 error: true
             };
         }
+    },
+
+    // ============ CROP PLANNER MUTATIONS ============
+
+    generateIrrigationPlan: async ({ input }) => {
+        return await irrigationController.generatePlan(input);
     },
 };
 
