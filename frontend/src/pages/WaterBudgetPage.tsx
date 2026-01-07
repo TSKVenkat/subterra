@@ -5,7 +5,7 @@ import { useAppStore, STATE_DISTRICT_MAP } from '../store/appStore';
 import { Link } from 'react-router-dom';
 import {
     ArrowLeft, Droplet, AlertTriangle, CheckCircle2,
-    ChevronDown, Loader2, TrendingDown, TrendingUp,
+    ChevronDown, Loader2, TrendingDown,
     Gauge, Calendar, Info
 } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
@@ -238,7 +238,7 @@ export default function WaterBudgetPage() {
                                     <XAxis dataKey="date" tickFormatter={(d) => new Date(d).getDate().toString()} tick={{ fontSize: 10 }} />
                                     <YAxis domain={['auto', 'auto']} tick={{ fontSize: 10 }} />
                                     <Tooltip
-                                        formatter={(value: number) => [`${value.toFixed(2)}m`, 'Level']}
+                                        formatter={(value: number | undefined) => [value ? `${value.toFixed(2)}m` : '0m', 'Level']}
                                         labelFormatter={(label) => new Date(label).toLocaleDateString()}
                                     />
                                     <Area type="monotone" dataKey="predictedLevel" stroke="#0077B6" fill="url(#levelGradient)" />
