@@ -19,7 +19,7 @@ export class PolicyBriefService {
         const apiKey = process.env.GEMINI_API_KEY;
         if (apiKey) {
             this.genAI = new GoogleGenerativeAI(apiKey);
-            this.model = this.genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+            this.model = this.genAI.getGenerativeModel({ model: 'gemini-3-flash-preview' });
             logger.info('Gemini AI initialized for policy briefs');
         } else {
             logger.warn('GEMINI_API_KEY not set - policy briefs will use fallback summaries');

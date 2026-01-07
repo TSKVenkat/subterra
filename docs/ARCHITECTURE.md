@@ -1,4 +1,4 @@
-# 🏗️ System Architecture
+# System Architecture
 
 A deep dive into how Subterra is built.
 
@@ -8,37 +8,37 @@ A deep dive into how Subterra is built.
 
 ```mermaid
 flowchart TB
-    subgraph Clients["📱 Client Layer"]
+    subgraph Clients["Client Layer"]
         A[Flutter Mobile App]
         B[React Web PWA]
         C[SMS Gateway]
     end
 
-    subgraph API["🔗 API Layer"]
+    subgraph API["API Layer"]
         D[GraphQL Server]
         E[REST Endpoints]
     end
 
-    subgraph Services["⚙️ Service Layer"]
+    subgraph Services["Service Layer"]
         F[Water Controller]
         G[Irrigation Controller]
         H[Policy Controller]
         I[Research Controller]
     end
 
-    subgraph External["🌐 External Services"]
+    subgraph External["External Services"]
         J[India-WRIS API]
         K[NASA POWER API]
         L[Gemini AI API]
         M[MSG91 SMS]
     end
 
-    subgraph ML["🧠 ML Layer"]
+    subgraph ML["ML Layer"]
         N[TFT Inference Service]
         O[LangGraph Agents]
     end
 
-    subgraph Storage["💾 Storage Layer"]
+    subgraph Storage["Storage Layer"]
         P[(Firestore)]
         Q[(Redis)]
     end

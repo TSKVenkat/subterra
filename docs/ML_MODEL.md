@@ -1,4 +1,4 @@
-# 🧠 ML Model: Temporal Fusion Transformer (TFT)
+# ML Model: Temporal Fusion Transformer (TFT)
 
 This document explains our machine learning model in simple terms. No PhD required!
 
@@ -21,15 +21,15 @@ Traditional models like ARIMA or simple neural networks can't handle all this. T
 ```mermaid
 flowchart TD
     subgraph Inputs
-        A[📊 Last 90 Days Data] --> B[Water Levels]
+        A[Last 90 Days Data] --> B[Water Levels]
         A --> C[Rainfall]
         A --> D[Temperature]
-        E[🗺️ Static Features] --> F[Location lat/lng]
+        E[Static Features] --> F[Location lat/lng]
         E --> G[Well Depth]
         E --> H[Aquifer Type]
     end
 
-    subgraph Model["🧠 TFT Model"]
+    subgraph Model["TFT Model"]
         B & C & D --> I[Variable Selection]
         F & G & H --> J[Static Encoder]
         I --> K[LSTM Encoder]
@@ -39,9 +39,9 @@ flowchart TD
         M --> N[Quantile Output]
     end
 
-    N --> O[📈 10th Percentile - Worst Case]
-    N --> P[📊 50th Percentile - Expected]
-    N --> Q[📉 90th Percentile - Best Case]
+    N --> O[10th Percentile - Worst Case]
+    N --> P[50th Percentile - Expected]
+    N --> Q[90th Percentile - Best Case]
 ```
 
 ---
@@ -273,11 +273,11 @@ POST http://localhost:8000/predict
 | **DeepAR** | Good, but TFT has better interpretability |
 
 TFT gives us:
-- ✅ Multi-horizon forecasting
-- ✅ Quantile uncertainty
-- ✅ Variable selection (we know what matters)
-- ✅ Temporal attention (we know which days matter)
-- ✅ Static covariates (location-aware predictions)
+- Multi-horizon forecasting
+- Quantile uncertainty
+- Variable selection (we know what matters)
+- Temporal attention (we know which days matter)
+- Static covariates (location-aware predictions)
 
 ---
 

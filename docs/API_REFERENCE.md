@@ -1,4 +1,4 @@
-# 📡 API Reference
+# API Reference
 
 Complete GraphQL API documentation for Subterra.
 

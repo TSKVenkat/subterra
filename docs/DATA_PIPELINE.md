@@ -1,4 +1,4 @@
-# 📊 Data Pipeline
+# Data Pipeline
 
 How we collect, process, and use groundwater data in Subterra.
 
