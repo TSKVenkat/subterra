@@ -8,7 +8,7 @@
 
 ---
 
-## 🎯 What is Subterra?
+## What is Subterra?
 
 Subterra is a mobile-first, AI-powered groundwater management platform designed for India. It connects to **5,260+ DWLR (Digital Water Level Recorder) stations** across the country and uses machine learning to predict water levels up to **30 days ahead**.
 
@@ -16,18 +16,18 @@ Subterra is a mobile-first, AI-powered groundwater management platform designed 
 
 | Feature | Description |
 |---------|-------------|
-| 🔮 **30-Day Predictions** | ML-powered water level forecasting using Temporal Fusion Transformer |
-| 📊 **Real-Time Monitoring** | Live data from India-WRIS DWLR network |
-| 🌱 **Crop Planner** | AI-optimized irrigation schedules based on predicted water availability |
-| 💧 **Water Budget Tool** | Calculate sustainable usage limits with ML predictions |
-| 👥 **Community View** | See nearby wells and collective water usage trends |
-| 🗣️ **Multilingual** | Support for 10+ Indian languages |
-| 📴 **Offline Mode** | Works without internet, syncs when connected |
-| 📱 **SMS Alerts** | Low-connectivity users get critical updates via SMS |
+| **30-Day Predictions** | ML-powered water level forecasting using Temporal Fusion Transformer |
+| **Real-Time Monitoring** | Live data from India-WRIS DWLR network |
+| **Crop Planner** | AI-optimized irrigation schedules based on predicted water availability |
+| **Water Budget Tool** | Calculate sustainable usage limits with ML predictions |
+| **Community View** | See nearby wells and collective water usage trends |
+| **Multilingual** | Support for 10+ Indian languages |
+| **Offline Mode** | Works without internet, syncs when connected |
+| **SMS Alerts** | Low-connectivity users get critical updates via SMS |
 
 ---
 
-## 🏗️ Architecture
+## Architecture
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
@@ -60,7 +60,7 @@ Subterra is a mobile-first, AI-powered groundwater management platform designed 
 
 ---
 
-## 🧠 The ML Model: Temporal Fusion Transformer (TFT)
+## The ML Model: Temporal Fusion Transformer (TFT)
 
 We chose TFT because groundwater prediction isn't just about looking at past water levels. It's about understanding **complex relationships** between:
 - Historical water levels
@@ -83,7 +83,7 @@ TFT handles all of this beautifully. See [docs/ML_MODEL.md](docs/ML_MODEL.md) fo
 
 ---
 
-## 📁 Project Structure
+## Project Structure
 
 ```
 subterra/
@@ -120,7 +120,7 @@ subterra/
 
 ---
 
-## 🚀 Quick Start
+## Quick Start
 
 ### Prerequisites
 - Node.js 18+
@@ -172,7 +172,7 @@ docker-compose up --build
 
 ---
 
-## 🔑 Environment Variables
+## Environment Variables
 
 ```bash
 # API Keys
@@ -194,7 +194,7 @@ ML_SERVICE_URL=http://localhost:8000
 
 ---
 
-## 📊 Data Sources
+## Data Sources
 
 | Source | Data Type | Update Frequency |
 |--------|-----------|------------------|
@@ -204,7 +204,7 @@ ML_SERVICE_URL=http://localhost:8000
 
 ---
 
-## 📱 Screenshots
+## Screenshots
 
 | Home | Map | Crop Planner | Water Budget |
 |------|-----|--------------|--------------|
@@ -212,7 +212,7 @@ ML_SERVICE_URL=http://localhost:8000
 
 ---
 
-## 📚 Documentation
+## Documentation
 
 - [ML Model Details](docs/ML_MODEL.md) - How TFT works and why we chose it
 - [Data Pipeline](docs/DATA_PIPELINE.md) - How we collect and process data
@@ -221,27 +221,21 @@ ML_SERVICE_URL=http://localhost:8000
 
 ---
 
-## 🤝 Contributing
+## Contributing
 
 We welcome contributions! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
 ---
 
-## 📜 License
+## License
 
 This project is built for the Google Developers Group (GDG) community initiative.
 
 ---
 
-## 🙏 Acknowledgments
+## Acknowledgments
 
 - **India-WRIS** for providing open access to DWLR data
 - **NASA POWER** for weather data
 - **Google** for Gemini API and Firebase
 - All the farmers and communities who inspired this project
-
----
-
-<p align="center">
-  <b>Built with ❤️ for India's water future</b>
-</p>
