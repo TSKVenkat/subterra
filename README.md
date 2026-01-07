@@ -227,15 +227,9 @@ We welcome contributions! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guid
 
 ---
 
-## License
-
-This project is built for the Google Developers Group (GDG) community initiative.
-
----
 
 ## Acknowledgments
 
 - **India-WRIS** for providing open access to DWLR data
 - **NASA POWER** for weather data
-- **Google** for Gemini API and Firebase
 - All the farmers and communities who inspired this project
